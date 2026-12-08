@@ -35,10 +35,27 @@ function reject(status, message) {
 }
 
 // High-entropy access keys are issued per staff member. Only their digests are configured.
-function authenticate(headers) {
+export function demoDirectory(localPreview = false) {
+  if (!localPreview || process.env.VERCEL || process.env.DATABASE_URL?.trim() || !process.env.PRAMAAN_STAFF) return [];
+  const roster = JSON.parse(process.env.PRAMAAN_STAFF).filter(p=>p.active!==false && (p.desk==='head'||Object.hasOwn(desks,p.desk)));
+  const count = new Map();
+  return roster.map(({desk,id},index)=>{
+    const n = (count.get(desk)||0)+1;
+    count.set(desk,n);
+    const label = (desks[desk] || 'District head') + (roster.filter(p=>p.desk===desk).length>1 ? ' · '+n : '');
+    return {label, id, desk, key:'DEMO-'+String(index+1).padStart(2,'0')};
+  });
+}
+
+function authenticate(headers, localPreview) {
   if (!process.env.PRAMAAN_STAFF) reject(503, 'Staff access has not been configured.');
   const site = headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') reject(403, 'Open the staff portal directly.');
+  const alias = /^Bearer (DEMO-\d+)$/i.exec(headers.get('authorization'))?.[1];
+  if (alias && headers.get('x-pramaan-workspace')==='demo') {
+    const match = demoDirectory(localPreview).find(entry=>entry.key===alias.toUpperCase());
+    if (match) return { id:match.id, desk:match.desk, head:match.desk==='head', sampleAccess:true };
+  }
   const key = /^Bearer ([\w-]{32,100})$/.exec(headers.get('authorization'))?.[1];
   const digest = key && createHash('sha256').update(key).digest('hex');
   const roster = JSON.parse(process.env.PRAMAAN_STAFF);
@@ -142,8 +159,8 @@ async function change(tx, user, input) {
   await tx.query('UPDATE pramaan_complaints SET data=$2 WHERE id=$1', [complaint,JSON.stringify(data)]);
 }
 
-export async function staffAction(headers, body) {
-  const user = authenticate(headers);
+export async function staffAction(headers, body, localPreview = false) {
+  const user = authenticate(headers, localPreview);
   const demo = headers.get('x-pramaan-workspace') === 'demo';
   if (demo) user.demo = true;
   const input = schema.safeParse(body);

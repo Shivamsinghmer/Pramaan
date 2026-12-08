@@ -7,7 +7,7 @@ import { sarvamComplaintResponse } from './sarvam-complaints.mjs';
 import { speechToTextConfigured } from './sarvam-stt.mjs';
 import { telegramLink, telegramMode, telegramReceipts, telegramResponse } from './telegram.mjs';
 import { issueTelegramReceipt } from './telegram-receipts.mjs';
-import { staffAction } from './staff.mjs';
+import { staffAction, demoDirectory } from './staff.mjs';
 import { deliverFollowups } from './telegram.mjs';
 import { webInbox } from './followups.mjs';
 import { store } from './store.mjs';
@@ -93,7 +93,7 @@ export async function serveSarvamCallback(request) {
   }
 }
 
-export async function serveApi(request) {
+export async function serveApi(request, {localPreview = false} = {}) {
   try {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -116,9 +116,12 @@ export async function serveApi(request) {
           (message.phoneNumber?.id && message.phoneNumber.id !== numberId)) throw fail(403, 'Unexpected call.');
       return json(200, {destination:{type:'sip',sipUri:destination,message:''}});
     }
+    if (method === 'GET' && pathname === '/api/staff/demo-keys') {
+      return json(200, demoDirectory(localPreview).map(({label,key})=>({label,key})));
+    }
     if (method === 'POST' && pathname === '/api/staff') {
       const body=await getBody(request,3000000);
-      const result=await staffAction(request.headers,body);
+      const result=await staffAction(request.headers,body,localPreview);
       if (!result.user?.demo && body.action==='decide' && body.state==='approved' &&
         result.requests.some(r=>r.id===body.id && r.proposed==='Awaiting confirmation')) {
         await deliverFollowups(body.complaint).catch(()=>console.warn('Verification delivery deferred.'));

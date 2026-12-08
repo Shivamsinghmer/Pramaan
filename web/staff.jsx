@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useLayoutEffect } from 'react';
+import { useState, useRef, useLayoutEffect, useEffect } from 'react';
 import { Meter as AriaMeter, ToggleButtonGroup, ToggleButton } from 'react-aria-components';
 import { languages } from '../shared/chat-languages.mjs';
 import { ThemeToggle } from './theme-toggle';
@@ -304,13 +304,29 @@ function ResidentPhoto({complaint,send,busy}) {
   </div>;
 }
 
+function DemoKeys({entries,selected,choose,busy}) {
+  const [filter,setFilter]=useState('');
+  const matches=entries.filter(({label,key})=>(label+' '+key).toLowerCase().includes(filter.trim().toLowerCase()));
+  return <aside className="demo-keys" aria-label="Demo access keys">
+    <div className="key-directory-title"><h2>Demo access keys</h2><span>{entries.length}</span></div>
+    <p>Choose a desk to fill in its demo key.</p>
+    <div className="desk-filter"><Search size={17}/><input type="search" aria-label="Find a demo desk" placeholder="Search desks or keys" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
+    <div className="demo-key-list">
+      {matches.map(({label,key})=><button type="button" key={key} disabled={busy} aria-pressed={selected===key} onClick={()=>choose(key)}>
+        <span>{label}</span><code>{key}</code>
+      </button>)}
+      {!matches.length&&<p role="status">No desks found.</p>}
+    </div>
+  </aside>;
+}
+
 export default function Staff() {
   const key = useRef('');
   const [demo, setDemo] = useState(false);
   const [data,setData] = useState(null);
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState(null);
-  function logout() { key.current=''; setData(null); setNotice(null); }
+  function logout() { setSelected(''); setVisible(false); key.current=''; setData(null); setNotice(null); }
   async function send(body, message, useDemo = demo) {
     if (busy) return false;
     setBusy(true); setNotice(null);
@@ -329,19 +345,38 @@ export default function Staff() {
     finally { setBusy(false); }
   }
   const [visible,setVisible] = useState(false);
+  const [entries,setEntries]=useState([]);
+  const [selected,setSelected]=useState('');
+  const field=useRef(null);
+  useEffect(()=>{
+    if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
+    const controller=new AbortController();
+    fetch('/api/staff/demo-keys',{signal:controller.signal}).then(r=>r.ok?r.json():[])
+      .then(rows=>{if(Array.isArray(rows))setEntries(rows)}).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
+  function chooseDesk(value) {
+    setDemo(true);setNotice(null);setSelected(value);setVisible(false);
+    field.current.value=value;
+    field.current.focus();
+  }
+  function changeWorkspace(next) {
+    if(next!==demo) {field.current.value='';setSelected('');setVisible(false)}
+    setDemo(next);setNotice(null);
+  }
   return <main className={data?"staff workspace":"staff sign-in"}>
     <header><div className="staff-wrap staff-row"><Brand/><ThemeToggle/>
-      {data ? <div className="staff-row"><button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button><button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
+      {data ? <div className="staff-row">{!data.user.sampleAccess && <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button>}<button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">
       {data && notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
       {data ? <Dashboard key={String(demo)} {...{data,send,busy}}/> : <div className="access-panel">
-        <div className="district-print">
+        {entries.length ? <DemoKeys entries={entries} selected={selected} choose={chooseDesk} busy={busy}/> : <div className="district-print">
           <div className="district-title"><span><MapPin size={15}/> Uttar Pradesh</span>
             <strong>Kanpur Nagar</strong><span lang="hi">कानपुर नगर</span>
           </div>
           <div className="print-sun" aria-hidden="true"/>
           <div className="print-river" aria-hidden="true"/>
-        </div>
+        </div>}
         <form className="staff-login" onSubmit={e=>{
           e.preventDefault();
           key.current=new FormData(e.currentTarget).get('key').trim();
@@ -355,7 +390,7 @@ export default function Staff() {
             <legend>Workspace</legend>
             <ToggleButtonGroup className="workspace-switch" data-demo={demo} aria-label="Workspace"
               selectionMode="single" disallowEmptySelection isDisabled={busy}
-              selectedKeys={[demo?'demo':'live']} onSelectionChange={keys=>{setDemo(keys.has('demo'));setNotice(null)}}>
+              selectedKeys={[demo?'demo':'live']} onSelectionChange={keys=>changeWorkspace(keys.has('demo'))}>
               {[false,true].map(sample=>{
                 const Icon=sample?ClipboardList:Inbox;
                 return <ToggleButton key={String(sample)} id={sample?'demo':'live'}><Icon size={17}/>{sample?'Demo cases':'Live cases'}</ToggleButton>
@@ -366,8 +401,8 @@ export default function Staff() {
           <label htmlFor="staff-key">Staff access key</label>
           <div className="key-entry">
             <KeyRound size={19}/>
-            <input id="staff-key" type={visible?'text':'password'} name="key" required disabled={busy} autoCapitalize="none" spellCheck={false} autoComplete="current-password" placeholder="Enter your access key" aria-invalid={notice?.error||undefined}/>
-            <button type="button" aria-label={visible?'Hide access key':'Show access key'} onClick={()=>setVisible(!visible)}>{visible?<ViewOff size={19}/>:<View size={19}/>}</button>
+            <input ref={field} onChange={()=>setSelected('')} id="staff-key" type={visible||selected?'text':'password'} name="key" required disabled={busy} autoCapitalize="none" spellCheck={false} autoComplete={selected?'off':'current-password'} placeholder="Enter your access key"  aria-invalid={notice?.error||undefined}/>
+            {!selected && <button type="button" aria-label={visible?'Hide access key':'Show access key'} onClick={()=>setVisible(!visible)}>{visible?<ViewOff size={19}/>:<View size={19}/>}</button>}
           </div>
           {notice&&<p className="access-error" role="alert">{notice.text}</p>}
           <button className="primary" disabled={busy}>{busy?'Signing in…':'Open workspace'}<ArrowRight size={18}/></button>

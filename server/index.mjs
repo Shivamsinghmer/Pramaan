@@ -22,9 +22,14 @@ async function sendApi(handler, request, response) {
   try {
     const { method, headers } = request;
     const body = method !== 'GET' && method !== 'HEAD' ? Readable.toWeb(request) : undefined;
+    // Only the loopback-bound Node preview can enable sample desk shortcuts.
+    const localPreview = ['127.0.0.1','::1','localhost'].includes(hostname)
+      && ['127.0.0.1','::1'].includes(request.socket.remoteAddress)
+      && /^(?:localhost|127[.]0[.]0[.]1|\[::1\])(?::\d+)?$/i.test(headers.host || '')
+      && !headers.forwarded && !headers['x-forwarded-for'] && !headers['x-forwarded-host'];
     const result = await handler(new Request(new URL(request.url, 'http://localhost'), {
       method, headers, body, duplex: 'half',
-    }));
+    }), {localPreview});
     const payload = Buffer.from(await result.arrayBuffer());
     response.writeHead(result.status, Object.fromEntries(result.headers));
     response.end(payload);

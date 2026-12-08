@@ -24,6 +24,8 @@ Select **Demo cases** at sign-in or in the staff toolbar to explore fictitious r
 
 Run `npm run build`, start the Next.js server, and run `npx velox-themes@1 check http://127.0.0.1:4173/` to check the current homepage. Passing the URL avoids picking up a stale static build in `dist/`.
 
+The loopback-only Node preview with an embedded database lists sample desk keys beside sign-in. Selecting one fills the form and switches to Demo cases. These aliases only open the demo schema. Hosted deployments and external PostgreSQL connections disable them.
+
 On a new checkout, run `node scripts/setup-staff.mjs` once before starting the app. Open [Officer sign in](http://127.0.0.1:4173/staff). The local setup creates one separate random key per desk and one district-head key in the ignored `.pramaan-data/staff-keys.txt`. Keep this file private. Only SHA-256 digests and staff IDs go into the server-only `PRAMAAN_STAFF` roster in `.env.local`. Restart after a roster change. For a hosted deployment provision independent keys and set a JSON array of entries with unique `id`, `desk` (a key from `server/kanpur.mjs` or `head`), and `hash` in that environment. Remove an entry to revoke it. Do not share a key across people. The browser keeps the key in memory until sign-out or reload.
 
 1. File a water complaint in Govind Nagar. Sign in with the Urban drinking water key. Cases sort by emergency, urgent, time-sensitive and routine, then oldest first. Use Refresh to see changes from another desk.

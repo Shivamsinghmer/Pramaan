@@ -279,3 +279,23 @@
   .workspace-switch button {font-size:13px;gap:5px}
 }
 @media(max-width:370px){.sign-in .resident-link {font-size:12px}.sign-in .resident-link svg,.workspace-switch svg {display:none}}
+
+.demo-keys {display:flex;flex-direction:column;min-width:0;background:var(--horizon);border-right:1px solid var(--line);padding:32px}
+.key-directory-title {display:flex;align-items:center;gap:10px}
+.sign-in .key-directory-title h2 {font-size:22px;letter-spacing:-.035em;margin:0}
+.key-directory-title span {padding:2px 7px;background:var(--surface);border:1px solid var(--line);border-radius:7px;color:var(--deep);font-size:12px;font-weight:600}
+.demo-keys p {margin:6px 0 18px;font-size:13px;color:var(--subtext)}
+.desk-filter {position:relative;display:flex;align-items:center}
+.desk-filter>svg {position:absolute;left:12px;color:var(--subtext)}
+.demo-keys .desk-filter input {padding-left:38px;font-weight:400;margin:0;height:42px}
+.demo-key-list {margin-top:12px;overflow-y:auto;height:345px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding-right:6px}
+.staff .demo-key-list button {width:100%;justify-content:space-between;text-align:left;padding:10px;min-height:48px;font-weight:520;line-height:1.35;font-size:13px;border-radius:9px}
+.demo-key-list button:hover,.demo-key-list button[aria-pressed=true] {background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.demo-key-list button:focus-visible {outline-offset:-3px}
+.demo-key-list code {font:550 12px var(--font-mono);white-space:nowrap;color:var(--deep);border:1px solid var(--line);background:var(--surface);padding:4px 7px;border-radius:6px}
+.demo-key-list button[aria-pressed=true] code {color:var(--foreground-on-orange);background:var(--accent);border-color:transparent}
+@media(max-width:760px){
+  .demo-keys {order:2;padding:24px;border-right:none;border-top:1px solid var(--line)}
+  .demo-key-list {height:208px}
+  .desk-filter input {font-size:16px}
+}

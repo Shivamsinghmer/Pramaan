@@ -94,3 +94,22 @@ test('all demo descriptions have built-in Hindi and English versions without pro
   assert.deepEqual((await view(sample.officer)).cases.find(c=>c.id===sample.id).translations,sample.translations);
   await assert.rejects(view(head,{action:'translate',complaint:sample.id,target:'en'}),{status:404});
 });
+
+test('sample keys are local only and cannot authorize any live request',async()=>{
+  const {serveApi}=await import('../server/api.mjs');
+  const url='http://localhost/api/staff';
+  const list=async localPreview=>(await serveApi(new Request(url+'/demo-keys'),{localPreview})).json();
+  assert.deepEqual(await list(false),[]);
+  const entries=await list(true);
+  assert.equal(entries.length,roster.length);
+  assert.deepEqual(Object.keys(entries[0]).sort(),['key','label']);
+  const open=async(key,workspace,localPreview)=>serveApi(new Request(url,{method:'POST',
+    headers:{authorization:'Bearer '+key,'x-pramaan-workspace':workspace,'content-type':'application/json'},
+    body:JSON.stringify({action:'load'})}),{localPreview});
+  for(const entry of entries) assert.equal((await open(entry.key,'live',true)).status,401);
+  assert.equal((await open(entries[0].key,'demo',false)).status,401);
+  const district=await (await open(entries[0].key,'demo',true)).json();
+  assert.ok(district.user.head && district.user.demo);
+  const officer=await (await open(entries[1].key,'demo',true)).json();
+  assert.ok(!officer.user.head && officer.user.demo && officer.cases.every(c=>c.id.startsWith('DEMO-')));
+});
