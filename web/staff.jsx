@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useRef, useLayoutEffect } from 'react';
-import { Meter as AriaMeter } from 'react-aria-components';
+import { Meter as AriaMeter, ToggleButtonGroup, ToggleButton } from 'react-aria-components';
 import { languages } from '../shared/chat-languages.mjs';
 import { ThemeToggle } from './theme-toggle';
 import { Brand } from './portal-ui';
-import { Languages, Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
+import { View, ViewOff, Languages, Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
 
 const languageNames=Object.fromEntries(languages.map(([code,native,name])=>[code,native+' · '+name]));
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
@@ -328,22 +328,51 @@ export default function Staff() {
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }
     finally { setBusy(false); }
   }
-  return <main className={data?"staff workspace":"staff"}>
+  const [visible,setVisible] = useState(false);
+  return <main className={data?"staff workspace":"staff sign-in"}>
     <header><div className="staff-wrap staff-row"><Brand/><ThemeToggle/>
       {data ? <div className="staff-row"><button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button><button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">
-      {notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
-      {data ? <Dashboard key={String(demo)} {...{data,send,busy}}/> : <form className="staff-login" onSubmit={e=>{e.preventDefault();key.current=new FormData(e.currentTarget).get('key').trim();send({action:'load'});}}>
-        <span className="staff-shield"><ShieldCheck size={30}/></span><small>KANPUR NAGAR</small>
-        <h1>Officer sign in</h1><p>Use your assigned key to open your officer queue or district approval desk.</p>
-        <div className="workspace-switch" role="group" aria-label="Workspace">
-          <button type="button" disabled={busy} aria-pressed={!demo} onClick={()=>setDemo(false)}>Live cases</button>
-          <button type="button" disabled={busy} aria-pressed={demo} onClick={()=>setDemo(true)}>Demo cases</button>
+      {data && notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
+      {data ? <Dashboard key={String(demo)} {...{data,send,busy}}/> : <div className="access-panel">
+        <div className="district-print">
+          <div className="district-title"><span><MapPin size={15}/> Uttar Pradesh</span>
+            <strong>Kanpur Nagar</strong><span lang="hi">कानपुर नगर</span>
+          </div>
+          <div className="print-sun" aria-hidden="true"/>
+          <div className="print-river" aria-hidden="true"/>
         </div>
-        {demo && <p className="demo-caption">Practise with sample cases. Changes stay in the demo workspace.</p>}
-        <label>Staff access key<input type="password" name="key" required autoComplete="current-password" placeholder="Enter your private key"/></label>
-        <button className="primary" disabled={busy}><KeyRound size={17}/>{busy?'Signing in…':'Open workspace'}</button>
-      </form>}
+        <form className="staff-login" onSubmit={e=>{
+          e.preventDefault();
+          key.current=new FormData(e.currentTarget).get('key').trim();
+          setVisible(false);
+          if (!key.current) return setNotice({error:true,text:'Enter your staff access key.'});
+          send({action:'load'});
+        }}>
+          <h1>Officer sign in</h1>
+          <p>Use your staff key to access your case queue or district approvals.</p>
+          <fieldset>
+            <legend>Workspace</legend>
+            <ToggleButtonGroup className="workspace-switch" data-demo={demo} aria-label="Workspace"
+              selectionMode="single" disallowEmptySelection isDisabled={busy}
+              selectedKeys={[demo?'demo':'live']} onSelectionChange={keys=>{setDemo(keys.has('demo'));setNotice(null)}}>
+              {[false,true].map(sample=>{
+                const Icon=sample?ClipboardList:Inbox;
+                return <ToggleButton key={String(sample)} id={sample?'demo':'live'}><Icon size={17}/>{sample?'Demo cases':'Live cases'}</ToggleButton>
+              })}
+            </ToggleButtonGroup>
+            <p aria-live="polite">{demo?'Practice here without changing live cases.':'Changes here affect real complaints.'}</p>
+          </fieldset>
+          <label htmlFor="staff-key">Staff access key</label>
+          <div className="key-entry">
+            <KeyRound size={19}/>
+            <input id="staff-key" type={visible?'text':'password'} name="key" required disabled={busy} autoCapitalize="none" spellCheck={false} autoComplete="current-password" placeholder="Enter your access key" aria-invalid={notice?.error||undefined}/>
+            <button type="button" aria-label={visible?'Hide access key':'Show access key'} onClick={()=>setVisible(!visible)}>{visible?<ViewOff size={19}/>:<View size={19}/>}</button>
+          </div>
+          {notice&&<p className="access-error" role="alert">{notice.text}</p>}
+          <button className="primary" disabled={busy}>{busy?'Signing in…':'Open workspace'}<ArrowRight size={18}/></button>
+        </form>
+      </div>}
     </div>
   </main>;
 }

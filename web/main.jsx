@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname, useRouter } from 'next/navigation';
 import { ThemeToggle } from './theme-toggle';
 import {LanguagePicker, CallbackNumber} from './chat-options';
 import {languages, chatControls, speechLocale} from '../shared/chat-languages.mjs';
@@ -90,7 +91,7 @@ function Ticket({ ticket, receiptSession, session }) {
   </div>;
 }
 
-function Conversation({ channel = 'web', language, chooseLanguage, command, onTryCall, onMessaging, telegram, canSpeak = false, initialGreeting, telegramReceipts = false }) {
+function Conversation({ chatPage, openChat, channel = 'web', language, chooseLanguage, command, onTryCall, onMessaging, telegram, canSpeak = false, initialGreeting, telegramReceipts = false }) {
   const t=chatControls(language);
   const [session,setSession] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState(initialGreeting ? [{ role: 'assistant', text: initialGreeting }] : []);
@@ -104,7 +105,7 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
   const [scanning, setScanning] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const picker = useRef(null);
-  const composer = useComposerReveal(channel === 'web');
+  const composer = useComposerReveal(channel === 'web' && !chatPage && !messages.length);
   const activeRequest = useRef(null);
   const transcript = useRef(null);
   const input = useRef(null);
@@ -114,7 +115,7 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
 
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [messages, pending, photoNotice, scanning]);
+  }, [messages, pending, photoNotice, scanning, chatPage]);
 
   async function changePhoto(file) {
     if (activeRequest.current) return;
@@ -195,9 +196,11 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
     }
   }
 
-  function send(action = '', label = '', answer = '', chosen = language) {
+  function send(action = '', label = '', answer = '', chosen = language, opening = false) {
+    if (!action && !answer && !draft.trim()) return;
     if (channel==='web'&&!chosen) {
-      chooseLanguage(key=>send(action,chatControls(key)[action]||label,answer,key));
+      if (!chatPage) openChat();
+      chooseLanguage(key=>send(action,chatControls(key)[action]||label,answer,key,true));
       return;
     }
     if (uncertain && action!=='cancel') return;
@@ -207,6 +210,7 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
     const sendingPin = requestsPin && !action;
     if (sendingPin && !/^\d{8}$/.test(message)) return;
     if (!action || requestsPin) { setDraft(''); if (input.current) input.current.style.height = 'auto'; }
+    if (channel==='web' && !chatPage && !opening) openChat();
     void deliver({
       id: crypto.randomUUID(), message: sendingPin ? '' : message, action,language:chosen,
       voicePin: sendingPin ? message : undefined, display: sendingPin ? 'Tracking PIN entered' : label || message,
@@ -220,6 +224,10 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
       input.current?.focus();
     }
   }, [command, pending, failed]);
+
+  useEffect(() => {
+    if (chatPage && !document.querySelector('dialog[open]')) input.current?.focus({preventScroll:true});
+  }, [chatPage]);
 
   useEffect(() => {
     if (requestsPin && !pending && !failed) input.current?.focus({ preventScroll: true });
@@ -255,20 +263,33 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
     }
   }
 
+  function newChat() {
+    speech.current?.abort();
+    setListening(false);
+    if (photoPreview || uncertain || messages.at(-1)?.photo) void fetch('/api/chat/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:null})}).catch(()=>{});
+    setUncertain(false); setPhotoNotice(''); setPhotoPreview(''); setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();
+  }
+
+  if (channel==='web' && !chatPage && messages.length) return <div className="shortcuts resume-chat">
+    <button onClick={openChat}><MessagesSquare size={18}/>Resume conversation</button>
+    <button disabled={pending||scanning} onClick={newChat}><SquarePen size={18}/>{t.newChat}</button>
+  </div>;
+
   return <div className={`conversation conversation--${channel}`}>
-    {channel === 'web' && messages.length > 0 && <div className="chat-heading">
-      <span><Mark size={26}/>Pramaan assistant</span>
-      <button type="button" disabled={pending || scanning} onClick={() => {
-        if (photoPreview || uncertain || messages.at(-1)?.photo) void fetch('/api/chat/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:null})}).catch(()=>{});
-        setUncertain(false); setPhotoNotice(''); setPhotoPreview(''); setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();
-      }}><RotateCcw size={14}/>{t.newChat}</button>
+    {chatPage && <div className="chat-heading">
+      <h1><MessagesSquare size={20}/>{t.title}</h1>
+      <button type="button" disabled={pending || scanning} onClick={newChat}><SquarePen size={16}/>{t.newChat}</button>
     </div>}
     <div className="chat-main">
+      {chatPage && !messages.length && <div className="chat-welcome">
+        <Mark size={44}/><h2>{t.welcome}</h2>
+        <p>{t.prompt}</p>
+      </div>}
       {(messages.length > 0 || pending) && <div className="transcript" ref={transcript} role="log" aria-label="Conversation">
         {messages.map((item, index) => <div key={index} className={`turn turn--${item.role}`}>
           {item.role === 'assistant' && <Mark size={28} />}
           <div className="bubble">
-            <div>{item.text}</div>
+            <div dir="auto">{item.text}</div>
             {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && (item.telegramReceipt||item.followups) ? session : undefined} />}
             {item.ticket && (item.telegramReceipt||item.followups) && <CallbackNumber session={session} reference={item.ticket.id} language={language}/>}
             {item.skip && index === messages.length - 1 && <div className="ticket-actions"><button disabled={pending || Boolean(failed)} onClick={() => send('', '', item.skip)}>{item.skip}</button></div>}
@@ -281,12 +302,12 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
             </>}
           </div>
         </div>)}
-        {pending && <div className="typing" role="status"><AgentThinking/>Pramaan is responding…</div>}
+        {pending && <div className="typing" role="status"><AgentThinking/>{t.thinking}</div>}
       </div>}
       {failed && <div className="form-error" role="alert">The response didn’t arrive. <button onClick={() => deliver(failed, true)}>Retry message</button></div>}
       {speechNotice && <div className="form-error" role="status">{speechNotice}</div>}
       {/* Spectrum UI Prompt Composer with channel actions and a private PIN field. */}
-      <form ref={composer} data-reveal-pending={channel === 'web' || undefined} className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
+      <form ref={composer} data-reveal-pending={channel === 'web' && !chatPage || undefined} className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
         {channel==='web' && !requestsPin && <>
           <input hidden type="file" ref={picker} aria-label="Complaint photo" accept="image/jpeg,image/png,image/webp"
             onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file) void changePhoto(file)}}/>
@@ -302,9 +323,9 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
           {requestsPin ? <input ref={input} type="password" name="tracking-pin" aria-label="Tracking PIN"
             placeholder="Enter your eight-digit PIN" autoComplete="off" inputMode="numeric" maxLength={8} value={draft}
             onChange={event => setDraft(event.target.value.replace(/\D/g, ''))} /> : <textarea
-            ref={input} dir="auto" lang={language} rows={channel === 'web' ? 2 : 1} maxLength={1500} value={draft}
+            ref={input} dir="auto" lang={language} rows={channel === 'web' && !chatPage ? 2 : 1} maxLength={1500} value={draft}
             aria-label="Your message"
-            placeholder={channel === 'web' ? t.prompt : 'Type your reply…'}
+            placeholder={channel === 'web' && !chatPage ? t.prompt : t.reply}
             onChange={event => {
               setDraft(event.target.value);
               event.target.style.height = 'auto';
@@ -324,8 +345,8 @@ function Conversation({ channel = 'web', language, chooseLanguage, command, onTr
               aria-label={photoPreview?t.replace:t.attach} onClick={()=>language?picker.current.click():chooseLanguage(()=>picker.current.click())}>
               <ImageAdd size={20}/><span>{photoPreview?t.replace:t.attach}</span>
             </button>}
-            <button className="call-button" type="button" onClick={onTryCall}><Phone size={18}/>{t.call}</button>
-            <button className="message-button" type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : 'Messaging'}</button>
+            <button className="call-button" aria-label={t.call} type="button" onClick={onTryCall}><Phone size={18}/>{t.call}</button>
+            <button className="message-button" aria-label={telegram?'Telegram':'Messaging'} type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : 'Messaging'}</button>
             {!requestsPin && <button className="mic-button" type="button" aria-pressed={listening} title={listening?'Stop dictation':t.mic} aria-label={listening?'Stop dictation':'Dictate a message'} onClick={()=>toggleMic()}><Mic size={21}/></button>}
           </>}
           {canSpeak && <button className="call-button" type="button" onClick={()=>toggleMic()} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
@@ -416,6 +437,9 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
 }
 
 export default function Pramaan() {
+  const router=useRouter();
+  const chatPage=usePathname()==='/chat';
+  function openChat() { setMenu(false); router.push('/chat'); }
   const [menu,setMenu] = useState(false);
   const [mode, setMode] = useState('');
   const [command, setCommand] = useState(null);
@@ -452,41 +476,43 @@ export default function Pramaan() {
     webChat.current?.scrollIntoView({ block: 'center' });
   }
 
-  return <div className="resident" id="top">
+  return <div className={chatPage?'resident chat-page':'resident'} id="top">
     <header className="site-header">
       <div className="header-content content">
         <Brand/>
-        <nav id="main-navigation" aria-label="Main navigation" data-open={menu}>
+        {chatPage ? <button className="voice-languages" aria-haspopup="dialog" onClick={()=>chooseLanguage()}>
+          <Languages size={17}/>{languages.find(([key])=>key===language)?.[1]||'Language'}<ChevronDown size={14}/>
+        </button> : <nav id="main-navigation" aria-label="Main navigation" data-open={menu}>
           <a href="#services" onClick={()=>setMenu(false)}>Services</a>
           <a href="#how-it-works" onClick={()=>setMenu(false)}>How it works</a>
           <a href="#faq" onClick={()=>setMenu(false)}>FAQs</a>
           <a href="/evals">Evals</a>
           <a href="/staff" className="staff-link"><UserLock size={17}/> Officer login</a>
-        </nav>
+        </nav>}
         <ThemeToggle/>
-        <button className="menu-toggle" aria-controls="main-navigation" aria-expanded={menu} aria-label={menu?'Close navigation':'Open navigation'} onClick={()=>setMenu(!menu)}><IconSwap first={Menu} second={X} active={menu} size={23}/></button>
+        {!chatPage && <button className="menu-toggle" aria-controls="main-navigation" aria-expanded={menu} aria-label={menu?'Close navigation':'Open navigation'} onClick={()=>setMenu(!menu)}><IconSwap first={Menu} second={X} active={menu} size={23}/></button>}
       </div>
     </header>
-    <Inbox/>
+    {!chatPage && <Inbox/>}
     <LanguagePicker dialog={dialog} value={language} choose={selected} reset={()=>{waiting.current=null}}/>
     <main>
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="city" aria-hidden="true"/>
+      <section className={chatPage?'chat-room':'hero'} aria-labelledby={chatPage?undefined:'hero-title'}>
+        {!chatPage && <div className="city" aria-hidden="true"/>}
         <div className="hero-inner content">
-          <div className="hero-copy">
+          {!chatPage && <div className="hero-copy">
             <button className="voice-languages" aria-haspopup="dialog" onClick={()=>chooseLanguage()}>
               <Languages size={17}/>7 UP languages <span><b>{languages.find(([key])=>key===language)?.[1]||'Choose language'}</b><ChevronDown size={14}/></span>
             </button>
             <h1 id="hero-title">Report a <em>civic issue</em></h1>
             <p className="hero-description">Tell us what’s wrong in Kanpur Nagar, or check a complaint you’ve already filed.</p>
-          </div>
+          </div>}
           <div className="hero-chat" id="track-complaint" ref={webChat}>
-            <Conversation language={language||undefined} chooseLanguage={chooseLanguage} command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
-            {config.chat && <button className="inline-link" onClick={()=>setMode('agent')}>Open live chat <ExternalLink size={14}/></button>}
+            <Conversation chatPage={chatPage} openChat={openChat} language={language||undefined} chooseLanguage={chooseLanguage} command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
+            {!chatPage && config.chat && <button className="inline-link" onClick={()=>setMode('agent')}>Open live chat <ExternalLink size={14}/></button>}
           </div>
         </div>
       </section>
-      <HowItWorks onMessage={()=>setMode('messaging')} onCall={()=>setMode('call')} onTrack={()=>startWebTask(shortcuts[1])}/>
+      {!chatPage && <><HowItWorks onMessage={()=>setMode('messaging')} onCall={()=>setMode('call')} onTrack={()=>startWebTask(shortcuts[1])}/>
       <section id="services" className="services" aria-label="Types of civic complaints">
         {/* Keep every example available in reading order, including those outside the moving frame. */}
         <div className="sr-only services-list">
@@ -508,12 +534,13 @@ export default function Pramaan() {
       </section>
       <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
 
+      </>}
     </main>
-    <footer className="site-footer"><div className="content">
+    {!chatPage && <footer className="site-footer"><div className="content">
       <div><Brand/><p>Civic assistant prototype for Kanpur Nagar</p></div>
       <nav aria-label="Footer"><a href="#top">Report an issue</a><a href="#how-it-works">How it works</a><a href="#faq">FAQs</a>
         <a href="/evals">Evals</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
-    </div></footer>
+    </div></footer>}
     {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
   </div>;
 }

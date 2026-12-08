@@ -29,6 +29,8 @@ import BellData from '@hugeicons/core-free-icons/Notification01Icon';
 import ArrowRightLeftData from '@hugeicons/core-free-icons/ArrowDataTransferHorizontalIcon';
 import BadgeIndianRupeeData from '@hugeicons/core-free-icons/RupeeCircleIcon';
 import InboxData from '@hugeicons/core-free-icons/InboxIcon';
+import ViewData from '@hugeicons/core-free-icons/ViewIcon';
+import ViewOffData from '@hugeicons/core-free-icons/ViewOffIcon';
 import KeyRoundData from '@hugeicons/core-free-icons/Key01Icon';
 import LogOutData from '@hugeicons/core-free-icons/Logout03Icon';
 import RefreshCwData from '@hugeicons/core-free-icons/RefreshCwIcon';
@@ -47,6 +49,8 @@ function glyph(icon) {
   };
 }
 
+export const View = glyph(ViewData);
+export const ViewOff = glyph(ViewOffData);
 export const Pause = glyph(PauseData);
 export const ImageAdd = glyph(ImageAddData);
 export const Play = glyph(PlayData);
