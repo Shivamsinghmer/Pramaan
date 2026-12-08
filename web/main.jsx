@@ -1,6 +1,7 @@
 'use client';
 
 import { ThemeToggle } from './theme-toggle';
+import Heritage from './heritage';
 import OrbitalCards from '../components/velox/orbital-cards/OrbitalCards';
 import { useComposerReveal } from './use-composer-reveal';
 import { useEffect, useRef, useState } from 'react';
@@ -404,11 +405,12 @@ export default function Pramaan() {
         </div>
       </section>
       <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
+      <Heritage/>
     </main>
     <footer className="site-footer"><div className="content">
       <div><Brand/><p>Civic assistant prototype for Kanpur Nagar</p></div>
       <nav aria-label="Footer"><a href="#top">Report an issue</a><a href="#how-it-works">How it works</a><a href="#faq">FAQs</a>
-        <a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
+        <a href="#heritage">Heritage</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
     </div></footer>
     {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
   </div>;

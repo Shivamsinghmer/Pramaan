@@ -4,6 +4,7 @@
 @import "./theme.css";
 @import "./motion/ui-generation.css";
 @import "./voice-assistant.css";
+@import "./heritage.css";
 
 :root {
   --surface:var(--popover); --on-accent:var(--accent-foreground); --foreground-on-orange:#0a0a0a;
