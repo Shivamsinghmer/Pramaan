@@ -346,7 +346,14 @@ export const cases = [
       await web({ voicePin: pin });
       const link = await fixture.call('/api/telegram/receipt-link', { session, reference });
       const payload = new URL(link.body.url).searchParams.get('start');
-      const result = await fixture.telegram(4007)({ text: '/start ' + payload, from: { language_code: 'en' } });
+      const check=async (id=session)=>fixture.call('/api/telegram/receipt-link',{session:id,reference,mode:'status'});
+      assert.equal((await check(randomUUID())).status,403);
+      assert.equal((await check()).body.linked,false);
+      const bot=fixture.telegram(4007);
+      assert.match((await bot('/start')).text,/Copy link command/);
+      assert.equal((await check()).body.linked,false);
+      const result = await bot({ text: '/link ' + payload, from: { language_code: 'en' } });
+      assert.deepEqual((await check()).body,{linked:true,secondary:false});
       assert.match(result.text, /शिकायत नंबर/);
       assert.match(result.text, /अनुमानित समाधान/);
       assert.equal((await fixture.complaints())[0].data.hindi, true);

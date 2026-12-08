@@ -34,7 +34,16 @@ const shortcuts = [
 ];
 
 function TelegramReceipt({ session, reference, telegramLinked, copyLinked }) {
+  const [linked,setLinked]=useState(telegramLinked);
   const [copy,setCopy]=useState(copyLinked);
+  async function copyCommand(){
+    try {
+      const token=new URL(link).searchParams.get('start');
+      if(!/^receipt_[a-z0-9_-]{32}$/i.test(token)) throw new Error();
+      await navigator.clipboard.writeText('/link '+token);
+      setNotice('Paste the command only in your private @PramaanBBot chat, then check the connection here.');
+    } catch { setNotice('Clipboard unavailable. Allow copying or open the Telegram link again.'); }
+  }
   const [copyLink,setCopyLink]=useState(false);
   const [notice,setNotice]=useState('');
   const [link, setLink] = useState('');
@@ -55,7 +64,16 @@ function TelegramReceipt({ session, reference, telegramLinked, copyLinked }) {
         return;
       }
       if (!response.ok) throw new Error();
-      const { url,removed } = await response.json();
+      const { url,removed,linked:primary,secondary } = await response.json();
+      if (mode==='status') {
+        setLinked(primary);
+        setCopy(secondary);
+        if (copyLink ? secondary : primary) {
+          setLink('');
+          setNotice(copyLink?'Second chat connected for updates.':'Telegram connected for this complaint.');
+        } else setNotice('Still waiting. Copy the link command and send it to @PramaanBBot.');
+        return;
+      }
       if (removed) {
         setCopy(false);
         setLink('');
@@ -75,8 +93,11 @@ function TelegramReceipt({ session, reference, telegramLinked, copyLinked }) {
     {link ? <>
       <a href={link} target="_blank" rel="noreferrer" className="secondary">Open Telegram <ExternalLink size={14} /></a>
       <p>{copyLink?'Switch to your second Telegram account, then tap Start. Keep this link private.':'Tap Start in the bot chat to receive your receipt and follow-ups.'}</p>
+      <p>Only got a greeting? Copy this one-time command and send it privately to @PramaanBBot. Never send your PIN.</p>
+      <button className="secondary" type="button" onClick={copyCommand}>Copy link command</button>
+      <button className="secondary" type="button" disabled={pending} onClick={()=>prepareLink('status')}>Check connection</button>
     </> : <button type="button" disabled={pending} onClick={()=>prepareLink()}>{pending ? 'Preparing link…' : 'Get Telegram receipt'}</button>}
-    {telegramLinked && <div className="mt-2">
+    {linked && /^\d{8}$/.test(reference) && <div className="mt-2">
       <p>{copy?'A second Telegram chat also gets updates.':'A second Telegram account can receive the complaint number and reminders. Only your original chat or web inbox can answer.'}</p>
       {copy || (copyLink && link)
         ? <button type="button" disabled={pending} onClick={()=>prepareLink('remove')}>{copy?'Remove second chat':'Cancel second chat link'}</button>

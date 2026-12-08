@@ -207,7 +207,7 @@ export async function serveApi(request, {localPreview = false} = {}) {
       }
       const payload = await issueTelegramReceipt('web:' + session, reference, mode);
       if (!payload) throw fail(403, 'Check your tracking number and PIN again to get a Telegram receipt.');
-      if (payload.removed) return json(200,payload);
+      if (mode==='status' || payload.removed) return json(200,payload);
       return json(200, { url: `${telegramLink}?start=${payload}` });
     }
     if (method === 'POST' && pathname.startsWith('/api/agent/')) {

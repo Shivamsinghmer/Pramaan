@@ -156,7 +156,14 @@ export async function telegramResponse(update) {
     const hindi = /^hi(?:-|$)/i.test(from?.language_code || '');
     return telegramMessage(chat.id, await redeemTelegramReceipt(session, id, receipt[1], hindi));
   }
+  if (/^\/(?:link(?:@\w+)?(?:\s|$)|start(?:@\w+)?\s+receipt)/i.test(text.trim())) {
+    return telegramMessage(chat.id,{webTracking:true,text:'यह लिंक मान्य नहीं है। वेबसाइट से नया कमांड कॉपी करें। पिन यहाँ न भेजें।\nCopy a fresh link command from your verified receipt. Never send your PIN in Telegram.'});
+  }
   const reply = await sendTurn(session, id, text);
+  if (telegramReceipts && /^\/start(?:@\w+)?$/i.test(text.trim())) {
+    return telegramMessage(chat.id,{...reply,webTracking:true,text:reply.text+
+      '\n\nकॉल की रसीद के लिए नीचे वेबसाइट खोलें। पिन सिर्फ़ वेबसाइट पर डालें।\nFor a phone complaint, verify your PIN on the website below. Choose Get Telegram receipt. If you only see this greeting, use Copy link command on the receipt.'});
+  }
   if (speechToTextConfigured && /^\/help(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
     return telegramMessage(chat.id, {
       ...reply,

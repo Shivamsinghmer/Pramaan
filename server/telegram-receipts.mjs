@@ -5,7 +5,7 @@ import { savedTurn } from './complaints.mjs';
 import { store } from './store.mjs';
 import { dateLabel, estimate } from './followups.mjs';
 
-export const telegramReceiptCommand = /^\/start(?:@\w+)?\s+receipt_([a-z\d_-]{32})$/i;
+export const telegramReceiptCommand = /^\/(?:start|link)(?:@\w+)?\s+receipt_([a-z\d_-]{32})$/i;
 
 function digest(token) {
   return createHash('sha256').update(token).digest('hex');
@@ -17,6 +17,14 @@ export async function issueTelegramReceipt(session, reference, mode='primary') {
     const { rows: [row] } = await tx.query('SELECT data FROM pramaan_sessions WHERE id = $1', [session]);
     const grant = row?.data?.telegramReceipt;
     const now = Date.now();
+    if (mode==='status') {
+      const voice=!reference.startsWith('PRM-');
+      if (voice && (grant?.reference!==reference || grant.expiresAt<=now)) return null;
+      const {rows:[item]}=await tx.query(`SELECT c.data ? 'contact' AS linked,c.data ? 'copyContact' AS secondary
+        FROM pramaan_complaints c LEFT JOIN pramaan_voice_receipts v ON c.id=v.complaint_id
+        WHERE (c.id=$1 OR v.reference=$1) AND c.data->>'owner'=$2`,[reference,webOwner(session)]);
+      return item || null;
+    }
     if (!['primary','copy','remove'].includes(mode)) return null;
     if(reference.startsWith('PRM-')){
       if(mode!=='primary') return null;

@@ -37,6 +37,9 @@ test('Telegram and web chat share complaint records, including imported records'
   const message = (update_id, text) => ({ update_id, message: { chat: { type: 'private', id: 17 }, text } });
   const welcome = await telegramResponse(message(1, '/start@PramaanBBot'));
   assert.match(welcome.text, /^नमस्ते.*\n.*नई शिकायत.*शिकायत की स्थिति/);
+  assert.match(welcome.text,/Copy link command/);
+  assert.match(welcome.text,/#track-complaint/);
+  assert.match((await telegramResponse(message(981,'/start receipt_broken'))).text,/fresh link command/);
   assert.doesNotMatch(welcome.text, /What happened|voice note/);
   assert.deepEqual(welcome.reply_markup.keyboard.map(([button]) => button.text), [
     'नई शिकायत / Register a complaint', 'शिकायत की स्थिति / Track a complaint', 'हिंदी', 'English', 'اردو',
