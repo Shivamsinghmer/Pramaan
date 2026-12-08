@@ -8,5 +8,7 @@ export const metadata = {
 export const viewport = { themeColor: '#ffffff' };
 
 export default function RootLayout({ children }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" suppressHydrationWarning><head>
+    <script dangerouslySetInnerHTML={{__html:`try{const root=document.documentElement;const dark=localStorage.getItem('pramaan-theme')==='dark';root.classList.toggle('dark',dark);root.dataset.theme=dark?'dark':'light'}catch{}`}}/>
+  </head><body>{children}</body></html>;
 }

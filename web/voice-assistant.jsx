@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTheme } from './theme-toggle';
 import { useMotionPaused } from './use-motion-paused';
 import { VoiceBeam } from 'voice-glow';
 
@@ -32,6 +33,7 @@ export default function VoiceAssistantCard() {
   const [count, setCount] = useState(0);
   const [run, setRun] = useState(0);
   const paused = useMotionPaused();
+  const theme = useTheme();
   const live = phase === 'listening';
   const card = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -65,7 +67,7 @@ export default function VoiceAssistantCard() {
 
   return <div className="va-card" ref={card}>
     <VoiceBeam className="va-beam" active={visible && !paused} level={live ? speechLevel : .06}
-      processing={phase === 'thinking'} theme="light">
+      processing={phase === 'thinking'} theme={theme}>
       <div className="va-content">
         <div className="va-top"><img src="/icon.svg" width="34" height="34" alt=""/>
           <div><strong>Pramaan</strong><small>Voice assistant</small></div>
@@ -79,7 +81,7 @@ export default function VoiceAssistantCard() {
         </div>
         <div className="va-bottom">
           <span className="va-caption"><SwapText value={captions[phase]} reduced={paused}/></span>
-          <button type="button" className="va-mic" onClick={toggle} aria-pressed={live}
+          <button type="button" className="va-mic" onClick={toggle}
             aria-label={live ? 'Finish voice demo' : 'Play voice demo'}>
             <span className="va-wave" aria-hidden="true"><i/><i/><i/><i/><i/></span>
           </button>

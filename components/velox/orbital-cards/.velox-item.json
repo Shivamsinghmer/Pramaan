@@ -1,0 +1,27 @@
+{
+  "item": "component.velox.orbital_cards",
+  "name": "Orbiting Cards",
+  "target": "react-nextjs",
+  "design": null,
+  "settings": {},
+  "prompt_sha256": "337783d381213c20293e8a8a354d1bfb0d74ba0bbbf4d247be0d0f40f5bc73dd",
+  "files": [
+    {
+      "path": "OrbitalCards.tsx",
+      "sha256": "db605d6bf78816e04ba35efd1dabe76f962720c611f04bfd00ba0229a93da926"
+    },
+    {
+      "path": "OrbitalCards.css",
+      "sha256": "a8621d47781f65020b6b785656108037d15f5038b2423e8b7e50f87b4d87e16c"
+    },
+    {
+      "path": "initOrbitalCards.js",
+      "sha256": "5b7914a74a41647f525edbb5bb683cebd879b28341279829151e3792bf5c3984"
+    },
+    {
+      "path": "initOrbitalCards.d.ts",
+      "sha256": "b73d7c4907d99d082b0af7aa97d9f7b50a5f529afa30ef3b8db64f7adef74dc2"
+    }
+  ],
+  "cli": "1.0.2"
+}

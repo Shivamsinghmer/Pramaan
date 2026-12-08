@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { ThemeToggle } from './theme-toggle';
 import { Brand } from './portal-ui';
-import { ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
 
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
 const icons = { priority:ShieldCheck,status:Check, transfer: ArrowRightLeft, funding: BadgeIndianRupee, task: ClipboardList };
@@ -39,7 +40,7 @@ function RequestForm({ item, desks, pending, send, busy }) {
     }
   }}>
     <h3>Request district approval</h3>
-    <div className="kind-tabs">{Object.entries(types).map(([key,label]) => {
+    <div className="kind-tabs" role="group" aria-label="Request type" style={{'--active-index':Object.keys(types).indexOf(kind)}}><span className="selected-kind" aria-hidden="true"/>{Object.entries(types).map(([key,label]) => {
       const Icon = icons[key];
       return <button type="button" key={key} aria-pressed={kind === key} onClick={() => {choose(key);setError('');}}><Icon size={16}/>{label}</button>;
     })}</div>
@@ -90,7 +91,7 @@ function Request({ request:r, head, send, busy, blocked }) {
 
 function Dashboard({ data, send, busy }) {
   const { user, cases, requests, desks, loads } = data;
-  const [tab, setTab] = useState('queue');
+  const [tab, setTab] = useState(user.demo ? 'all' : 'queue');
   const [selected, select] = useState('');
   const [query, search] = useState('');
   const [priority, filter] = useState('');
@@ -98,8 +99,8 @@ function Dashboard({ data, send, busy }) {
   const open = cases.filter(c => c.status !== 'Resolved');
   const next = open.find(c=>c.status!=='Awaiting confirmation');
   const awaiting = new Set(pending.map(r => r.complaint));
-  const tabs = {queue:'Open cases', pending:'Awaiting approval', alerts:'Alerts ('+open.filter(c=>c.alert).length+')', history:'Decisions', resolved:'Resolved'};
-  const rows = tab === 'history' ? requests.filter(r => r.state !== 'pending') :
+  const tabs = {...(user.demo ? {all:'All cases ('+cases.length+')'} : {}),queue:'Open cases', pending:'Awaiting approval', alerts:'Alerts ('+open.filter(c=>c.alert).length+')', history:'Decisions', resolved:'Resolved'};
+  const rows = tab === 'all' ? cases : tab === 'history' ? requests.filter(r => r.state !== 'pending') :
     tab === 'alerts' ? open.filter(c=>c.alert) : tab === 'pending' ? open.filter(c => awaiting.has(c.id)) :
     tab === 'resolved' ? cases.filter(c => c.status === 'Resolved') : open;
   const visible = rows.filter(c => (tab === 'history' || !priority || c.priority === priority) &&
@@ -108,23 +109,24 @@ function Dashboard({ data, send, busy }) {
   const history = item ? requests.filter(r => r.complaint === item.id).sort((a,b) => Number(b.state==='pending')-Number(a.state==='pending')) : [];
   const waiting = history.filter(r => r.state === 'pending');
   return <>
+    {user.demo && <div className="demo-banner"><strong>Demo workspace</strong> Sample reports and evidence. No residents will be contacted.</div>}
     <div className="staff-heading"><div><small>KANPUR NAGAR / {user.head ? 'DISTRICT HEAD' : 'OFFICER'}</small>
       <h1>{user.head ? 'District overview' : desks[user.desk]}</h1></div>
       <button className="secondary" disabled={busy} onClick={() => send({action:'load'}, 'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
     </div>
     <div className="staff-metrics">{[['Open cases',open.length],['Emergencies',open.filter(c=>c.priority==='emergency').length],['Pending requests',pending.length],['Funding requested',rupees(pending.reduce((sum,r)=>sum+(r.amount||0),0))]].map(([label,count]) =>
       <div key={label}><span>{label}</span><b>{count}</b></div>)}</div>
-    {user.head && <details className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+    {user.head && <details className="mt-4 rounded-xl border border-border bg-popover p-4">
       <summary className="cursor-pointer font-bold">Department workload · {loads.length} active officers</summary>
       <p className="my-3 text-sm">Emergency 4 points · Urgent 3 · Time-sensitive 2 · Routine 1 · Awaiting confirmation ½</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.values(desks).map(d=>{
         const team=loads.filter(o=>o.desk===d);
-        return <div key={d} className="rounded-lg bg-stone-50 p-3"><b>{d} · {team.length}</b>
-          {team.map(o=><button key={o.id} className="mt-2 text-sm text-indigo-800" onClick={()=>{setTab('queue');filter('');search(o.id);select('');}}>{o.id} · {o.open} open · {o.load} pts</button>)}
+        return <div key={d} className="rounded-lg bg-card p-3"><b>{d} · {team.length}</b>
+          {team.map(o=><button key={o.id} className="mt-2 text-sm text-foreground" onClick={()=>{setTab('queue');filter('');search(o.id);select('');}}>{o.id} · {o.open} open · {o.load} pts</button>)}
           {!team.length && <small>No active officer</small>}</div>;
       })}</div>
     </details>}
-    {next && <button className="mt-4 text-left text-indigo-900" onClick={()=>{setTab('queue');filter('');search('');select(next.id);}}>Next case · {priorities[next.priority]} · {next.category} · {next.location} <ArrowRight size={15}/></button>}
+    {next && <button className="mt-4 text-left text-foreground" onClick={()=>{setTab('queue');filter('');search('');select(next.id);}}>Next case · {priorities[next.priority]} · {next.category} · {next.location} <ArrowRight size={15}/></button>}
     <div className="staff-tabs">{Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={key===tab} onClick={()=>{ setTab(key);select('');search('');filter(''); }}>{label}</button>)}</div>
     <div className="staff-grid">
       <section className="queue-panel" aria-label="Case list">
@@ -149,9 +151,20 @@ function Dashboard({ data, send, busy }) {
           <small>{item.desk} · {item.status} · {stamp(item.createdAt)}</small>
           <p className="mt-3">Assigned to · {item.officer || 'Unassigned'}</p>
           <p>Estimated completion · {stamp(item.dueAt)}</p>
-          <small>{item.linked ? 'Resident linked' : 'No resident channel linked'} · {item.attempts || 0}/5 follow-ups</small>
+          <small>{user.demo ? 'Simulated resident' : item.linked ? 'Resident linked' : 'No resident channel linked'} · {item.attempts || 0}/5 follow-ups</small>
           {item.alert && <p className="staff-notice error">{item.alert}</p>}
           {item.feedback && <p className="mt-3">Resident response · {item.feedback} · {stamp(item.feedbackAt)}</p>}
+          {item.simulation && !waiting.length && <section className="simulation">
+            <h3>Simulate a resident follow-up</h3>
+            <p>{item.simulation.text}</p>
+            <div className="staff-actions">
+              {[...(item.simulation.count || item.simulation.phase==='reason' ? item.simulation.choices : []),
+                {value:'remind',label:item.simulation.count===5?'Expire after five reminders':'Simulate next reminder'}].map(choice=>
+                <button type="button" className="secondary" key={choice.value} disabled={busy} onClick={()=>send({
+                  action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,value:choice.value
+                },'Demo follow-up updated.')}>{choice.label}</button>)}
+            </div>
+          </section>}
           {!user.head && !['Resolved','Awaiting confirmation'].includes(item.status) && <>
             <RequestForm {...{item,desks,send,busy}} pending={waiting}/>
           </>}
@@ -165,15 +178,16 @@ function Dashboard({ data, send, busy }) {
 
 export default function Staff() {
   const key = useRef('');
+  const [demo, setDemo] = useState(false);
   const [data,setData] = useState(null);
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState(null);
   function logout() { key.current=''; setData(null); setNotice(null); }
-  async function send(body, message) {
+  async function send(body, message, useDemo = demo) {
     if (busy) return false;
     setBusy(true); setNotice(null);
     try {
-      const response = await fetch('/api/staff',{method:'POST',headers:{Authorization:'Bearer '+key.current,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const response = await fetch('/api/staff',{method:'POST',headers:{'X-Pramaan-Workspace':useDemo?'demo':'live',Authorization:'Bearer '+key.current,'Content-Type':'application/json'},body:JSON.stringify(body)});
       const result = await response.json();
       if (!response.ok) {
         if ([401,403,503].includes(response.status)) logout();
@@ -181,19 +195,24 @@ export default function Staff() {
         return false;
       }
       if (body.action==='evidence') return result;
-      setData(result); if (message) setNotice({text:message});
+      setDemo(useDemo); setData(result); if (message) setNotice({text:message});
       return true;
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }
     finally { setBusy(false); }
   }
   return <main className="staff">
-    <header><div className="staff-wrap staff-row"><Brand/>
-      {data ? <button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
+    <header><div className="staff-wrap staff-row"><Brand/><ThemeToggle/>
+      {data ? <div className="staff-row"><button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button><button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">
       {notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
-      {data ? <Dashboard {...{data,send,busy}}/> : <form className="staff-login" onSubmit={e=>{e.preventDefault();key.current=new FormData(e.currentTarget).get('key').trim();send({action:'load'});}}>
+      {data ? <Dashboard key={String(demo)} {...{data,send,busy}}/> : <form className="staff-login" onSubmit={e=>{e.preventDefault();key.current=new FormData(e.currentTarget).get('key').trim();send({action:'load'});}}>
         <span className="staff-shield"><ShieldCheck size={30}/></span><small>KANPUR NAGAR</small>
         <h1>Officer sign in</h1><p>Use your assigned key to open your officer queue or district approval desk.</p>
+        <div className="workspace-switch" role="group" aria-label="Workspace">
+          <button type="button" disabled={busy} aria-pressed={!demo} onClick={()=>setDemo(false)}>Live cases</button>
+          <button type="button" disabled={busy} aria-pressed={demo} onClick={()=>setDemo(true)}>Demo cases</button>
+        </div>
+        {demo && <p className="demo-caption">Practise with sample cases. Changes stay in the demo workspace.</p>}
         <label>Staff access key<input type="password" name="key" required autoComplete="current-password" placeholder="Enter your private key"/></label>
         <button className="primary" disabled={busy}><KeyRound size={17}/>{busy?'Signing in…':'Open workspace'}</button>
       </form>}

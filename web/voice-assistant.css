@@ -1,15 +1,15 @@
 .va-card {
-  --stage-bg:var(--tint); --stage-fg:var(--ink); --stage-muted:var(--muted); --stage-border:var(--line);
-  --stage-surface:var(--surface); --stage-accent:var(--accent); --stage-on-accent:var(--on-accent);
+  --stage-bg:var(--tint); --stage-fg:var(--ink); --stage-muted:var(--subtext); --stage-border:var(--line);
+  --stage-surface:var(--surface); --stage-accent:var(--accent); --stage-on-accent:var(--foreground-on-orange);
   --bubble:color-mix(in srgb,var(--stage-fg) 6%,var(--stage-surface));
   --stream-fade:350ms; --stream-blur:1px; --stream-ease:var(--ease-out);
   --text-swap-dur:150ms; --text-swap-ease:ease-in-out; --text-swap-translate-y:4px; --text-swap-blur:2px;
   --float-dur:4000ms; --float-distance:3px; --wave-dur:900ms; --wave-min:.35;
   --press-dur:150ms; --press-scale:.95; --ease-smooth-out:var(--ease-out);
-  display:grid; width:min(360px,100%); min-height:340px; border-radius:24px; background:var(--stage-surface);
+  display:grid; width:min(360px,100%); min-height:340px; border-radius:calc(var(--radius) * 2); background:var(--stage-surface);
   box-shadow:var(--scene-shadow); color:var(--stage-fg); text-align:left;
 }
-.va-beam {margin:-1px;border-radius:25px}
+.va-beam {margin:-1px;border-radius:calc(var(--radius) * 2 + 1px)}
 .va-content {position:relative;z-index:5;min-height:342px;height:100%;display:flex;flex-direction:column}
 .va-top {display:flex;gap:10px;align-items:center;margin:0 18px;padding:16px 0;border-bottom:1px solid var(--stage-border)}
 .va-top strong,.va-top small {display:block}

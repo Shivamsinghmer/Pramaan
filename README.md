@@ -4,6 +4,10 @@ Pramaan is a Kanpur Nagar civic grievance prototype built with Next.js App Route
 
 ## Officer workspace
 
+Select **Demo cases** at sign-in or in the staff toolbar to explore fictitious reports with the same officer credentials. Live cases remain the default. The first authenticated demo load creates a separate `pramaan_demo` schema in the same PostgreSQL database. The shipped roster has 14 officers, with five examples each. Changes persist, so refreshing or switching workspaces does not reset the examples. The district head reviews requests and can simulate resident replies and missed reminders. Attachments supplied with the examples are clearly marked placeholders. Demo reports never enter the resident inbox, Telegram delivery worker or live workload calculations.
+
+Run `npm run build`, start the Next.js server, and run `npx velox-themes@1 check http://127.0.0.1:4173/` to check the current homepage. Passing the URL avoids picking up a stale static build in `dist/`.
+
 On a new checkout, run `node scripts/setup-staff.mjs` once before starting the app. Open [Officer sign in](http://127.0.0.1:4173/staff). The local setup creates one separate random key per desk and one district-head key in the ignored `.pramaan-data/staff-keys.txt`. Keep this file private. Only SHA-256 digests and staff IDs go into the server-only `PRAMAAN_STAFF` roster in `.env.local`. Restart after a roster change. For a hosted deployment provision independent keys and set a JSON array of entries with unique `id`, `desk` (a key from `server/kanpur.mjs` or `head`), and `hash` in that environment. Remove an entry to revoke it. Do not share a key across people. The browser keeps the key in memory until sign-out or reload.
 
 1. File a water complaint in Govind Nagar. Sign in with the Urban drinking water key. Cases sort by emergency, urgent, time-sensitive and routine, then oldest first. Use Refresh to see changes from another desk.

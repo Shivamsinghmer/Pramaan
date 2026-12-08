@@ -9,3 +9,5 @@ outputs/
 
 .vercel/
 /.claude/skills/libraries-dev/
+# Velox Themes install notes
+.velox/

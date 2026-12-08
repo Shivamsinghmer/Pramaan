@@ -1,19 +1,33 @@
 'use client';
 
+import { ThemeToggle } from './theme-toggle';
+import OrbitalCards from '../components/velox/orbital-cards/OrbitalCards';
 import { useComposerReveal } from './use-composer-reveal';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowUp, ArrowUpRight, AudioLines, Check, CircleHelp, ClipboardList, ExternalLink, MapPin,
-  Menu, MessagesSquare, Mic, Sparkles, Phone, PhoneOff, Search, ShieldCheck, X, SquarePen, RotateCcw,
-} from 'lucide-react';
-import { Brand, Mark, Questions, HowItWorks, Spinner, StatusTracker, TelegramIcon } from './portal-ui';
+  ArrowUp, ArrowUpRight, Check, ChatQuestion, ClipboardList, Copy, FileSearch, IconSwap, ExternalLink, MapPin,
+  Menu, MessagesSquare, Mic, Languages, Phone, PhoneOff, UserLock, X, SquarePen, RotateCcw,
+} from './icons';
+import { Brand, Mark, Questions, HowItWorks, AgentThinking, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
 import Inbox, { remember, PriorityRequest } from './inbox';
 
+const services = [
+  ["chat-circle-dots", "Drinking water", "The only handpump in our lane has been dry for a week."],
+  ["lightning", "Electricity", "Power cuts every evening stop the water pump in our building."],
+  ["ruler", "Roads", "A trench outside the school is forcing children into the road."],
+  ["squares-four", "Ration", "The receipt lists our full share, but we received only half the grain."],
+  ["layout", "Anganwadi", "The centre’s roof leaks where the children sit during lessons."],
+  ["chat-circle-dots", "Sanitation", "Waste collection stopped last week. Rubbish is blocking the lane."],
+];
+const serviceProps = Object.fromEntries(services.flatMap(([icon,title,text],index) => [
+  [`icon${index+1}`,icon], [`title${index+1}`,title], [`text${index+1}`,text],
+]));
+
 const shortcuts = [
   { action: 'report', label: 'Register a complaint', icon: SquarePen },
-  { action: 'track', label: 'Track a complaint', icon: Search },
-  { action: 'help', label: 'What can I report?', icon: CircleHelp },
+  { action: 'track', label: 'Track a complaint', icon: FileSearch },
+  { action: 'help', label: 'What can I report?', icon: ChatQuestion },
 ];
 
 function TelegramReceipt({ session, reference }) {
@@ -63,7 +77,7 @@ function Ticket({ ticket, receiptSession, session }) {
     }
   }
   return <div className="ticket">
-    <div className="ticket-top"><strong>{ticket.id}</strong><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy ID'}</button></div>
+    <div className="ticket-top"><strong>{ticket.id}</strong><button type="button" onClick={copy}><IconSwap active={copied} first={Copy} second={Check} size={15}/>{copied ? 'Copied' : 'Copy ID'}</button></div>
     <div>{ticket.category} · {ticket.location}</div>
     <span>{ticket.desk}</span>
     {ticket.dueAt && <div>Estimated completion · {new Date(ticket.dueAt).toLocaleDateString('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'})}</div>}
@@ -203,7 +217,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
             </div>}
           </div>
         </div>)}
-        {pending && <div className="typing" role="status"><Spinner/>Pramaan is responding…</div>}
+        {pending && <div className="typing" role="status"><AgentThinking/>Pramaan is responding…</div>}
       </div>}
       {failed && <div className="form-error" role="alert">The response didn’t arrive. <button onClick={() => deliver(failed, true)}>Retry message</button></div>}
       {speechNotice && <div className="form-error" role="status">{speechNotice}</div>}
@@ -231,19 +245,19 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
         </div>
         <div className="composer-buttons">
           {channel === 'web' && <>
-            <button className="call-button" type="button" onClick={onTryCall}><AudioLines size={17} strokeWidth={2.3}/>Try a call</button>
+            <button className="call-button" type="button" onClick={onTryCall}><Phone size={18}/>Try a call</button>
             <button className="message-button" type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : 'Messaging'}</button>
             {!requestsPin && <button className="mic-button" type="button" aria-pressed={listening} title={listening?'Stop dictation':'Dictate a message'} aria-label={listening?'Stop dictation':'Dictate a message'} onClick={toggleMic}><Mic size={21}/></button>}
           </>}
           {canSpeak && <button className="call-button" type="button" onClick={toggleMic} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
           <button className="send-button" aria-label="Send message" type="submit"
-            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || Boolean(failed)}><ArrowUp size={22} strokeWidth={2.2} /></button>
+            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || Boolean(failed)}><ArrowUp size={22} strokeWidth={2} /></button>
         </div>
       </form>
     </div>
     {channel === 'web' && !messages.length && <div className="shortcuts" aria-label="Suggested actions">
-      {shortcuts.map(({action,label,icon:Icon})=><button key={action} disabled={pending || Boolean(failed)} onClick={()=>{send(action,label); input.current?.focus({preventScroll:true});}}>
-        <Icon size={16.5}/>{label}
+      {shortcuts.map(({action,label,icon:Icon},index)=><button key={action} style={{'--order':index}} disabled={pending || Boolean(failed)} onClick={()=>{send(action,label); input.current?.focus({preventScroll:true});}}>
+        <Icon size={18}/>{label}
       </button>)}
     </div>}
   </div>;
@@ -344,11 +358,13 @@ export default function Pramaan() {
       <div className="header-content content">
         <Brand/>
         <nav id="main-navigation" aria-label="Main navigation" data-open={menu}>
+          <a href="#services" onClick={()=>setMenu(false)}>Services</a>
           <a href="#how-it-works" onClick={()=>setMenu(false)}>How it works</a>
           <a href="#faq" onClick={()=>setMenu(false)}>FAQs</a>
-          <a href="/staff" className="staff-link">Officer login <ArrowUpRight size={16}/></a>
+          <a href="/staff" className="staff-link"><UserLock size={17}/> Officer login</a>
         </nav>
-        <button className="menu-toggle" aria-controls="main-navigation" aria-expanded={menu} aria-label={menu?'Close navigation':'Open navigation'} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
+        <ThemeToggle/>
+        <button className="menu-toggle" aria-controls="main-navigation" aria-expanded={menu} aria-label={menu?'Close navigation':'Open navigation'} onClick={()=>setMenu(!menu)}><IconSwap first={Menu} second={X} active={menu} size={23}/></button>
       </div>
     </header>
     <Inbox/>
@@ -357,9 +373,9 @@ export default function Pramaan() {
         <div className="city" aria-hidden="true"/>
         <div className="hero-inner content">
           <div className="hero-copy">
-            <p className="assistant-badge"><Sparkles size={15} aria-hidden="true"/>AI civic assistant</p>
+            <p className="voice-languages"><Languages size={17}/>Voice support <span><b lang="hi">हिंदी</b> &amp; English</span></p>
             <h1 id="hero-title">Report a <em>civic issue</em></h1>
-            <p className="hero-description">File a complaint in Kanpur Nagar or track its progress by chat, voice or Telegram.</p>
+            <p className="hero-description">Tell us what’s wrong in Kanpur Nagar, or check a complaint you’ve already filed.</p>
           </div>
           <div className="hero-chat" id="track-complaint" ref={webChat}>
             <Conversation command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
@@ -368,6 +384,25 @@ export default function Pramaan() {
         </div>
       </section>
       <HowItWorks onMessage={()=>setMode('messaging')} onCall={()=>setMode('call')} onTrack={()=>startWebTask(shortcuts[1])}/>
+      <section id="services" className="services" aria-label="Types of civic complaints">
+        {/* Keep every example available in reading order, including those outside the moving frame. */}
+        <div className="sr-only services-list">
+          <h2>What can I report?</h2>
+          <ul>{services.map(([,title,text]) => <li key={title}><strong>{title}</strong> {text}</li>)}</ul>
+        </div>
+        <div className="services-motion" aria-hidden="true">
+        <OrbitalCards
+          eyebrow="KANPUR NAGAR SERVICES" headline="What can I report?"
+          background="var(--card)" card="var(--popover)" ink="var(--foreground)"
+          style={{marginInline:'auto','--orbital-cards-muted':'var(--subtext)','--orbital-cards-line':'var(--border)'}}
+          headlineFont={{fontFamily:'Inter Variable',fontWeight:650,fontSize:40,letterSpacing:-1.7}}
+          eyebrowFont={{fontFamily:'JetBrains Mono Variable',fontWeight:500,fontSize:12,letterSpacing:1}}
+          titleFont={{fontFamily:'Inter Variable',fontWeight:600,fontSize:18,letterSpacing:-.45}}
+          textFont={{fontFamily:'Inter Variable',fontWeight:400,fontSize:15,letterSpacing:-.1}}
+          cardCount={services.length} {...serviceProps}
+        />
+        </div>
+      </section>
       <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
     </main>
     <footer className="site-footer"><div className="content">

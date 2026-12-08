@@ -34,7 +34,7 @@ const labels = {
   failed:['Problem returned','समस्या वापस आ गई'],
 };
 const options = {progress:['absent','idle','working'],verify:['fixed','no'],reason:['absent','idle','incomplete','failed','working']};
-function question(data) {
+export function question(data) {
   const { phase, count, code } = data.follow;
   const lang = data.hindi ? 1 : 0;
   return { reference:data.voiceRef || data.id, phase, count, code, text:prompts[phase][lang],
@@ -44,7 +44,7 @@ export function telegramPrompt(data) {
   const q = question(data);
   return { text:q.reference+(q.count?' · '+q.count+'/5':'')+'\n'+q.text, choices:q.choices.map(c=>c.label+' · '+q.code) };
 }
-function answer(data,value,now) {
+export function answer(data,value,now) {
   const { phase } = data.follow;
   if (!options[phase]?.includes(value)) return false;
   data.updatedAt = new Date(now).toISOString();
@@ -110,7 +110,7 @@ export async function webInbox(sessions, code, value, now=Date.now()) {
   });
 }
 
-function advance(data,now) {
+export function advance(data,now) {
   const f=data.follow;
   if (f.count>=5) {
     data.attempts=f.count;

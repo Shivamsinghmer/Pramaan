@@ -1,0 +1,99 @@
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("/fonts/geist-latin.woff2") format("woff2"); }
+/* No overflow on the root: clipping the scroll track would stop the sticky stage from pinning. */
+.velox-orbital-cards {
+  --orbital-cards-muted: #818181;
+  --orbital-cards-line: #e3e3e3;
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  max-width: 1440px;
+  height: var(--orbital-cards-scroll);
+  background: var(--orbital-cards-bg);
+  color: var(--orbital-cards-ink);
+  font: 400 16px/1.5 "Geist", system-ui, sans-serif;
+}
+.velox-orbital-cards *, .velox-orbital-cards *::before, .velox-orbital-cards *::after { box-sizing: border-box; }
+/* Full-bleed: the pinned stage meets the screen edges, so outer cards are clipped by the viewport. */
+.velox-orbital-cards__stage { position: sticky; top: 0; height: 100svh; width: 100vw; max-width: 100vw; margin-inline: calc(50% - 50vw); overflow: clip; }
+.velox-orbital-cards__center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(75cqw, 1080px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.velox-orbital-cards__eyebrow {
+  margin: 0;
+  font-family: var(--orbital-cards-eyebrow-font), system-ui, sans-serif;
+  font-size: var(--orbital-cards-eyebrow-font-size);
+  font-weight: var(--orbital-cards-eyebrow-font-weight);
+  letter-spacing: var(--orbital-cards-eyebrow-font-spacing);
+  line-height: 1;
+  color: var(--orbital-cards-muted);
+}
+/* Fluid up to the chosen size: clamp(22px, 2.8cqw, 40px) at the default 40. */
+.velox-orbital-cards__headline {
+  margin: 0;
+  font-family: var(--orbital-cards-headline-font), system-ui, sans-serif;
+  font-size: clamp(calc(var(--orbital-cards-headline-font-size) * 0.55), calc(var(--orbital-cards-headline-font-size-value) * 0.07cqw), var(--orbital-cards-headline-font-size));
+  font-weight: var(--orbital-cards-headline-font-weight);
+  line-height: 1.1;
+  letter-spacing: var(--orbital-cards-headline-font-spacing);
+  text-wrap: balance;
+}
+.velox-orbital-cards__card {
+  --card-width: min(300px, 52cqw);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--card-width);
+  margin-left: calc(var(--card-width) / -2);
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 24px;
+  border: 1px solid var(--orbital-cards-line);
+  border-radius: 16px;
+  background: var(--orbital-cards-card);
+  opacity: 0;
+  will-change: transform, opacity, filter;
+  backface-visibility: hidden;
+}
+.velox-orbital-cards__icon { flex: 0 0 auto; width: 32px; height: 32px; color: var(--orbital-cards-ink); }
+.velox-orbital-cards__icon svg { display: block; width: 32px; height: 32px; }
+.velox-orbital-cards__body { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.velox-orbital-cards__title {
+  margin: 0;
+  font-family: var(--orbital-cards-title-font), system-ui, sans-serif;
+  font-size: var(--orbital-cards-title-font-size);
+  font-weight: var(--orbital-cards-title-font-weight);
+  line-height: 1.3;
+  letter-spacing: var(--orbital-cards-title-font-spacing);
+}
+.velox-orbital-cards__text {
+  margin: 0;
+  font-family: var(--orbital-cards-text-font), system-ui, sans-serif;
+  font-size: var(--orbital-cards-text-font-size);
+  font-weight: var(--orbital-cards-text-font-weight);
+  letter-spacing: var(--orbital-cards-text-font-spacing);
+  line-height: 1.5;
+  color: var(--orbital-cards-muted);
+}
+/* A container query styles the root's children, never the root itself. */
+@container (max-width: 560px) {
+  .velox-orbital-cards__card { --card-width: min(300px, 76cqw); flex-direction: column; gap: 20px; }
+  .velox-orbital-cards__center { width: 72cqw; }
+  .velox-orbital-cards__headline {
+    font-size: clamp(calc(var(--orbital-cards-headline-font-size) * 0.55), calc(var(--orbital-cards-headline-font-size-value) * 0.1775cqw), calc(var(--orbital-cards-headline-font-size) * 0.75));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .velox-orbital-cards__card, .velox-orbital-cards__center { will-change: auto; }
+}

@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { openDemo, simulateReply } from './demo.mjs';
+import { question } from './followups.mjs';
 import { store } from './store.mjs';
 import { desks } from './kanpur.mjs';
 import { signals } from './triage.mjs';
@@ -11,6 +13,7 @@ const note = z.string().trim().min(5).max(600);
 const complaint = z.string().min(1).max(64);
 const fields = { action: z.literal('request'), complaint, reason: note };
 const schema = z.union([
+  z.strictObject({action:z.literal('simulate'), complaint, code:z.string().length(10), value:z.string().max(20), count:z.number().int().min(0).max(5)}),
   z.strictObject({ action: z.literal('load') }),
   z.strictObject({ ...fields, kind: z.literal('transfer'), destination: z.enum(Object.keys(desks)) }),
   z.strictObject({ ...fields, kind: z.literal('funding'), amount: z.number().int().min(1).max(999999999) }),
@@ -52,6 +55,7 @@ async function dashboard(tx, user) {
     const restricted = (signal.sensitive || data.sensitive) && !user.head;
     const priority=priorityOf(data);
     return { id, category, status, createdAt, desk, priority, officer,
+      ...(user.demo && user.head && data.follow ? {simulation:question(data)} : {}),
       dueAt:estimate(data),alert:data.alert || (!officer && status!=='Resolved' ? 'No active officer at this desk' : null),feedback:data.feedback,feedbackAt:data.feedbackAt,
       attempts:data.follow?.count ?? data.attempts, linked:Boolean(data.contact || data.owner),
       location: restricted ? location : locationText || location,
@@ -129,9 +133,17 @@ async function change(tx, user, input) {
 
 export async function staffAction(headers, body) {
   const user = authenticate(headers);
+  const demo = headers.get('x-pramaan-workspace') === 'demo';
+  if (demo) user.demo = true;
   const input = schema.safeParse(body);
   if (!input.success) reject(400, 'Check the request fields. Notes must contain 5 to 600 characters.');
   return store.transaction(async tx => {
+    if (demo) await openDemo(tx);
+    if (input.data.action==='simulate') {
+      if (!demo || !user.head) reject(403,'Simulation is only available at the district demo desk.');
+      await simulateReply(tx,input.data);
+      return dashboard(tx,user);
+    }
     if (input.data.action==='evidence') {
       const {rows:[e]}=await tx.query(`SELECT photo FROM pramaan_evidence e JOIN pramaan_requests r ON e.request_id=r.id
         JOIN pramaan_complaints c ON c.id=r.complaint LEFT JOIN pramaan_assignments a ON a.complaint=c.id

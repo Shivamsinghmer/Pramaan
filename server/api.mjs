@@ -98,7 +98,7 @@ export async function serveApi(request) {
     if (method === 'POST' && pathname === '/api/staff') {
       const body=await getBody(request,3000000);
       const result=await staffAction(request.headers,body);
-      if (body.action==='decide' && body.state==='approved' &&
+      if (!result.user?.demo && body.action==='decide' && body.state==='approved' &&
         result.requests.some(r=>r.id===body.id && r.proposed==='Awaiting confirmation')) {
         await deliverFollowups(body.complaint).catch(()=>console.warn('Verification delivery deferred.'));
       }

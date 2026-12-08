@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTheme } from './theme-toggle';
 import { useMotionPaused } from './use-motion-paused';
 import { VoiceRing } from 'voice-ring';
-import { AudioLines, Phone, PhoneOff } from 'lucide-react';
+import { AudioLines, Phone, PhoneOff } from './icons';
 import { manageCallAudio } from './sarvam-audio.mjs';
 import { checkFiling, receiptGuard } from './voice-filing.mjs';
 
@@ -23,6 +24,7 @@ const greeting = 'नमस्ते, मैं प्रमाण हूँ, �
 export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);
   const paused = useMotionPaused();
+  const theme = useTheme();
   const lastCall = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');
@@ -168,7 +170,7 @@ export default function SarvamCall({ config, onActiveChange }) {
   const ringState = ['listening', 'speaking', 'idle'].includes(status) ? status : 'processing';
   return <div className="live-call">
     <div className="voice-orbit" aria-hidden="true">
-      <VoiceRing size={136} state={ringState} theme="light" paused={paused} />
+      <VoiceRing size={136} state={ringState} theme={theme} paused={paused} />
       <AudioLines size={32}/>
     </div>
     <p>Speak after Pramaan finishes. Look for <strong>Listening…</strong> before you answer.</p>

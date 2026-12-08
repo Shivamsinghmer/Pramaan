@@ -1,0 +1,60 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes, createHash } from 'node:crypto';
+import { desks } from '../server/kanpur.mjs';
+
+delete process.env.DATABASE_URL;
+const dir=await mkdtemp(join(tmpdir(),'pramaan-demo-'));
+process.env.PRAMAAN_DATA_DIR=dir;
+const keys={};
+const roster=['head',...Object.keys(desks),'city-water'].map((desk,i)=>{
+  const id=desk+'-'+i;
+  keys[id]=randomBytes(32).toString('hex');
+  return {id,desk,hash:createHash('sha256').update(keys[id]).digest('hex')};
+});
+process.env.PRAMAAN_STAFF=JSON.stringify(roster);
+const {staffAction}=await import('../server/staff.mjs');
+const {store}=await import('../server/store.mjs');
+const {runFollowups}=await import('../server/followups.mjs');
+after(async()=>{await store.close();await rm(dir,{recursive:true,force:true});});
+const head=roster[0].id;
+const view=(id=head,body={action:'load'},demo=true)=>staffAction(new Headers({
+  authorization:'Bearer '+keys[id],'x-pramaan-workspace':demo?'demo':'live'
+}),body);
+
+test('demo cases persist, stay out of live queues and use normal role boundaries',async()=>{
+  const first=await view();
+  assert.equal(first.cases.length,70);
+  assert.equal(new Set(first.cases.map(c=>c.description)).size,70);
+  assert.ok(first.cases.every(c=>c.id.startsWith('DEMO-') && c.dueAt && !c.linked));
+  assert.deepEqual(new Set(first.requests.map(r=>r.kind)),new Set(['funding','task','status','transfer','priority']));
+  assert.ok(first.cases.some(c=>c.status==='Not confirmed' && c.attempts===5));
+  assert.ok(first.cases.some(c=>c.status==='Resolved'));
+  assert.ok(first.cases.some(c=>c.status==='Disputed'));
+  for (const {id} of roster.slice(1)) {
+    const officer=await view(id);
+    assert.equal(officer.cases.length,5);
+    assert.ok(officer.cases.every(c=>c.officer===id && !c.simulation));
+  }
+  const pending=first.requests.find(r=>r.proposed==='Awaiting confirmation' && r.state==='pending');
+  const evidence={action:'evidence',id:pending.id};
+  assert.ok((await view(head,evidence)).photo.length>50);
+  await assert.rejects(view(head,evidence,false),{status:404});
+  const decision={action:'decide',id:pending.id,complaint:pending.complaint,state:'approved',decision:'Verified the demo attachment.'};
+  await assert.rejects(view(pending.author,decision),{status:403});
+  const get=dashboard=>dashboard.cases.find(c=>c.id===pending.complaint);
+  let item=get(await view(head,decision));
+  assert.equal(item.status,'Awaiting confirmation');
+  const reply=value=>({action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,value});
+  await assert.rejects(view(head,reply('remind'),false),{status:403});
+  await assert.rejects(view(pending.author,reply('remind')),{status:403});
+  for(let i=0;i<6;i++) item=get(await view(head,reply('remind')));
+  assert.equal(item.status,'Not confirmed');
+  assert.equal(item.attempts,5);
+  assert.equal((await view()).requests.length,first.requests.length);
+  assert.equal((await view(head,{action:'load'},false)).cases.length,0);
+  assert.deepEqual(await runFollowups(()=>assert.fail('unexpected real delivery'),Date.now()+100*86400000),{sent:0,expired:0,failed:0});
+});

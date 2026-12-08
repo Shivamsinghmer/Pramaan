@@ -40,8 +40,7 @@ function openDatabase() {
   };
 }
 
-async function initializeSchema(tx) {
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:schema'))");
+export async function createCaseTables(tx) {
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_complaints (id text PRIMARY KEY, data jsonb NOT NULL)`);
   await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_desk ON pramaan_complaints ((data->>'desk'))`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_assignments (
@@ -62,6 +61,11 @@ async function initializeSchema(tx) {
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_evidence (
     request_id uuid PRIMARY KEY REFERENCES pramaan_requests(id), photo bytea NOT NULL
   )`);
+}
+
+async function initializeSchema(tx) {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:schema'))");
+  await createCaseTables(tx);
   await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_inbox_owner ON pramaan_complaints ((data->>'owner'))`);
   await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_follow_due ON pramaan_complaints
     (((data->'follow'->>'next')::bigint)) WHERE data ? 'follow'`);
