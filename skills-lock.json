@@ -15,6 +15,13 @@
       "source": "langchain-ai/langchain-skills",
       "sourceType": "github"
     },
+    "libraries-dev": {
+      "commit": "a1b5bde2fb00fcecc4143f0f1d516f3bb5e5759a",
+      "computedHash": "d5325c4b8a74b2eb6f31c5b16e2349733b8d66f98c8638c6a06db2dccaf3557b",
+      "skillPath": "skills/libraries-dev/SKILL.md",
+      "source": "Jakubantalik/Libraries.dev",
+      "sourceType": "github"
+    },
     "senior-backend": {
       "commit": "40b19f35dbeb989f87fae219f700cbc7af635a61",
       "computedHash": "017e1e0aed343d9c3b3947c8f4fbcf898c2993efb79b54d89d9153b96ced4b27",

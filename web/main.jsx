@@ -2,21 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowRight, ArrowUp, AudioLines, Check, ChevronRight, CircleHelp, ClipboardList, ExternalLink, MapPin,
-  MessageCircle, MessagesSquare, Mic, Phone, PhoneOff, Send, ShieldCheck, X,
+  ArrowUp, ArrowUpRight, AudioLines, Check, CircleHelp, ClipboardList, ExternalLink, MapPin,
+  Menu, MessagesSquare, Mic, Phone, PhoneOff, Search, ShieldCheck, X, SquarePen, RotateCcw,
 } from 'lucide-react';
+import { Brand, Mark, Questions, HowItWorks, Spinner, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
 import Inbox, { remember, PriorityRequest } from './inbox';
 
 const shortcuts = [
-  { action: 'report', label: 'Register a complaint', icon: ClipboardList },
-  { action: 'track', label: 'Track a complaint', icon: MapPin },
+  { action: 'report', label: 'Register a complaint', icon: SquarePen },
+  { action: 'track', label: 'Track a complaint', icon: Search },
   { action: 'help', label: 'What can I report?', icon: CircleHelp },
 ];
-
-function Mark({ size = 20 }) {
-  return <span className="mark"><AudioLines size={size} strokeWidth={2.3} /></span>;
-}
 
 function TelegramReceipt({ session, reference }) {
   const [link, setLink] = useState('');
@@ -69,14 +66,15 @@ function Ticket({ ticket, receiptSession, session }) {
     <div>{ticket.category} · {ticket.location}</div>
     <span>{ticket.desk}</span>
     {ticket.dueAt && <div>Estimated completion · {new Date(ticket.dueAt).toLocaleDateString('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'})}</div>}
-    <span className="ticket-status"><Check size={13} />{ticket.status}</span>
+    <span className="ticket-status" data-status={ticket.status}>{ticket.status === 'Resolved' && <Check size={15} />}{ticket.status}</span>
+    <StatusTracker status={ticket.status}/>
     <PriorityRequest ticket={ticket} session={session}/>
     {receiptSession && <TelegramReceipt session={receiptSession} reference={ticket.id} />}
   </div>;
 }
 
-function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, initialGreeting, telegramReceipts = false }) {
-  const [session] = useState(() => crypto.randomUUID());
+function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegram, canSpeak = false, initialGreeting, telegramReceipts = false }) {
+  const [session,setSession] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState(initialGreeting ? [{ role: 'assistant', text: initialGreeting }] : []);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
@@ -137,7 +135,7 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
     if ((!message && !action) || activeRequest.current || failed) return;
     const sendingPin = requestsPin && !action;
     if (sendingPin && !/^\d{8}$/.test(message)) return;
-    if (!action || requestsPin) setDraft('');
+    if (!action || requestsPin) { setDraft(''); if (input.current) input.current.style.height = 'auto'; }
     void deliver({
       id: crypto.randomUUID(), message: sendingPin ? '' : message, action,
       voicePin: sendingPin ? message : undefined, display: sendingPin ? 'Tracking PIN entered' : label || message,
@@ -186,18 +184,14 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
   }
 
   return <div className={`conversation conversation--${channel}`}>
-    {channel === 'web' && <aside className="chat-shortcuts" aria-label="Suggested actions">
-      <div className="shortcut-title">Start here</div>
-      <div className="shortcuts">
-        {shortcuts.map(({ action, label, icon: Icon }) => <button key={action} disabled={pending || Boolean(failed)} onClick={() => send(action, label)}>
-          <Icon size={17} /><span>{label}</span><ChevronRight className="shortcut-arrow" size={15} />
-        </button>)}
-      </div>
-    </aside>}
+    {channel === 'web' && messages.length > 0 && <div className="chat-heading">
+      <span><Mark size={26}/>Pramaan assistant</span>
+      <button type="button" disabled={pending} onClick={() => {setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();}}><RotateCcw size={14}/>New chat</button>
+    </div>}
     <div className="chat-main">
       {(messages.length > 0 || pending) && <div className="transcript" ref={transcript} role="log" aria-label="Conversation">
         {messages.map((item, index) => <div key={index} className={`turn turn--${item.role}`}>
-          {item.role === 'assistant' && <Mark size={15} />}
+          {item.role === 'assistant' && <Mark size={28} />}
           <div className="bubble">
             <div>{item.text}</div>
             {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
@@ -207,10 +201,11 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
             </div>}
           </div>
         </div>)}
-        {pending && <div className="typing" role="status"><span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>Pramaan is responding…</div>}
+        {pending && <div className="typing" role="status"><Spinner/>Pramaan is responding…</div>}
       </div>}
       {failed && <div className="form-error" role="alert">The response didn’t arrive. <button onClick={() => deliver(failed, true)}>Retry message</button></div>}
       {speechNotice && <div className="form-error" role="status">{speechNotice}</div>}
+      {/* Spectrum UI Prompt Composer with channel actions and a private PIN field. */}
       <form className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
         <div className="composer-input">
           {requestsPin ? <input ref={input} type="password" name="tracking-pin" aria-label="Tracking PIN"
@@ -218,8 +213,12 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
             onChange={event => setDraft(event.target.value.replace(/\D/g, ''))} /> : <textarea
             ref={input} rows={channel === 'web' ? 2 : 1} maxLength={1500} value={draft}
             aria-label="Your message"
-            placeholder={channel === 'web' ? 'Describe an issue or ask for an update…' : 'Type your reply…'}
-            onChange={event => setDraft(event.target.value)}
+            placeholder={channel === 'web' ? 'Describe your issue or ask for an update…' : 'Type your reply…'}
+            onChange={event => {
+              setDraft(event.target.value);
+              event.target.style.height = 'auto';
+              event.target.style.height = Math.min(event.target.scrollHeight,132)+'px';
+            }}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -229,13 +228,22 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
           />}
         </div>
         <div className="composer-buttons">
-          {channel === 'web' && <button className="call-button" type="button" onClick={onTryCall}><Phone size={16} /> Try a call</button>}
+          {channel === 'web' && <>
+            <button className="call-button" type="button" onClick={onTryCall}><AudioLines size={17} strokeWidth={2.3}/>Try a call</button>
+            <button className="message-button" type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : 'Messaging'}</button>
+            {!requestsPin && <button className="mic-button" type="button" aria-pressed={listening} title={listening?'Stop dictation':'Dictate a message'} aria-label={listening?'Stop dictation':'Dictate a message'} onClick={toggleMic}><Mic size={21}/></button>}
+          </>}
           {canSpeak && <button className="call-button" type="button" onClick={toggleMic} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
           <button className="send-button" aria-label="Send message" type="submit"
-            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || Boolean(failed)}><ArrowUp size={19} /></button>
+            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || Boolean(failed)}><ArrowUp size={22} strokeWidth={2.2} /></button>
         </div>
       </form>
     </div>
+    {channel === 'web' && !messages.length && <div className="shortcuts" aria-label="Suggested actions">
+      {shortcuts.map(({action,label,icon:Icon})=><button key={action} disabled={pending || Boolean(failed)} onClick={()=>{send(action,label); input.current?.focus({preventScroll:true});}}>
+        <Icon size={16.5}/>{label}
+      </button>)}
+    </div>}
   </div>;
 }
 
@@ -262,9 +270,9 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
     }} aria-labelledby="channel-title">
     <div className="dialog-content">
       <button className="close-button" type="button" disabled={callActive} onClick={() => setClosing(true)} aria-label="Close"><X size={20} /></button>
-      <div className={`channel-icon ${call ? 'voice-icon' : 'message-icon'}`}>{call ? <Phone size={22} /> : <MessagesSquare size={22} />}</div>
-      <h2 id="channel-title">{call ? 'Try a call' : agentChat ? 'Chat with Pramaan' : 'Message Pramaan'}</h2>
-      <p>{call ? (embed || liveCall ? 'Speak with the Sarvam agent in your browser.' : 'Try a simulated call in your browser. You can speak or type during the demo.') : agentChat ? 'Chat with the connected Sarvam agent.' : 'Report an issue or check a complaint reference from your messaging app.'}</p>
+      {!liveCall && <div className={`channel-icon ${call ? 'voice-icon' : 'message-icon'}`}>{call ? <Phone size={22} /> : <MessagesSquare size={22} />}</div>}
+      <h2 id="channel-title" className={liveCall ? "text-center" : undefined}>{call ? 'Try a call' : agentChat ? 'Chat with Pramaan' : 'Message Pramaan'}</h2>
+      {!liveCall && <p>{call ? (embed ? 'Speak with the Sarvam agent in your browser.' : 'Try a simulated call in your browser. You can speak or type during the demo.') : agentChat ? 'Chat with the connected Sarvam agent.' : 'Report an issue or check a complaint reference from your messaging app.'}</p>}
       {liveCall && <SarvamCall config={config.voiceAgent} onActiveChange={setCallActive} />}
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
       {call && (liveCall || embed) && <div className="call-handoff">
@@ -313,6 +321,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
 }
 
 export default function Pramaan() {
+  const [menu,setMenu] = useState(false);
   const [mode, setMode] = useState('');
   const [command, setCommand] = useState(null);
   const [config, setConfig] = useState({});
@@ -322,87 +331,45 @@ export default function Pramaan() {
     if (window.location.hash === '#track-complaint') setCommand(shortcuts[1]);
   }, []);
 
-  function openChat() {
-    webChat.current.querySelector('textarea, input[name="tracking-pin"]')?.focus({ preventScroll: true });
-    webChat.current.scrollIntoView({ block: 'center' });
-  }
-
   function startWebTask({ action, label }) {
     setMode('');
     setCommand({ action, label });
     webChat.current?.scrollIntoView({ block: 'center' });
   }
 
-  const messagingTitle = config.telegram ? (config.whatsapp ? 'Messaging' : 'Telegram') : config.whatsapp ? 'WhatsApp' : 'Messaging';
-
-  return <>
-    <header className="site-header relative z-10">
-      <div className="header-content content flex items-center justify-between">
-        <a className="brand inline-flex items-center" href="#top" aria-label="Pramaan home"><Mark /><span>pramaan<span className="brand-period">.</span></span></a>
-        <nav className="flex items-center" aria-label="Main navigation">
-          <a href="#channels">Ways to connect <ArrowDown size={14} /></a>
-          <button className="nav-track inline-flex items-center" onClick={() => startWebTask(shortcuts[1])}>Track complaint <ArrowRight size={16} /></button>
+  return <div className="resident" id="top">
+    <header className="site-header">
+      <div className="header-content content">
+        <Brand/>
+        <nav id="main-navigation" aria-label="Main navigation" data-open={menu}>
+          <a href="#how-it-works" onClick={()=>setMenu(false)}>How it works</a>
+          <a href="#faq" onClick={()=>setMenu(false)}>FAQs</a>
+          <a href="/staff" className="staff-link">Officer login <ArrowUpRight size={16}/></a>
         </nav>
+        <button className="menu-toggle" aria-controls="main-navigation" aria-expanded={menu} aria-label={menu?'Close navigation':'Open navigation'} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
       </div>
     </header>
     <Inbox/>
-    <main id="top">
-      <section className="hero relative isolate" aria-labelledby="hero-title">
-        <div className="hero-ground" aria-hidden="true"><div className="hero-grid" /><div className="hero-contours" /></div>
-        <div className="hero-inner content text-center">
+    <main>
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="city" aria-hidden="true"/>
+        <div className="hero-inner content">
           <div className="hero-copy">
-            <p className="location"><MapPin size={14} /> Kanpur Nagar, Uttar Pradesh</p>
-            <h1 id="hero-title">A voice for <em>your neighborhood.</em></h1>
-            <p className="hero-description">Report a civic issue or check a complaint you’ve already filed. Start a chat, try a call, or message Pramaan.</p>
+            <p className="location"><MapPin size={15} strokeWidth={2}/>Kanpur Nagar, Uttar Pradesh</p>
+            <h1 id="hero-title">How can we <em>help you?</em></h1>
+            <p className="hero-description">Report a civic issue or track an existing complaint with Pramaan.</p>
           </div>
-          <div className="hero-chat mx-auto text-left" id="track-complaint" ref={webChat}>
-            <div className="chat-heading flex items-center justify-between">
-              <div><Mark size={17} /><div className="chat-identity"><strong>Pramaan assistant</strong><span>Web chat</span></div></div>
-              {config.chat && <button onClick={() => setMode('agent')}>Open live chat <ExternalLink size={14} /></button>}
-            </div>
-            <Conversation command={command} onTryCall={() => setMode('call')} telegramReceipts={config.telegramReceipts}
-              initialGreeting="Hi, I’m Pramaan. Tell me what happened in your area, or enter a complaint reference to check its status." />
+          <div className="hero-chat" id="track-complaint" ref={webChat}>
+            <Conversation command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
+            {config.chat && <button className="inline-link" onClick={()=>setMode('agent')}>Open live chat <ExternalLink size={14}/></button>}
           </div>
         </div>
       </section>
-      <section className="channels content" id="channels" aria-labelledby="channels-title">
-        <h2 id="channels-title">Choose how to connect</h2>
-        <div className="channel-grid grid grid-cols-1 min-[720px]:grid-cols-3">
-          <article className="channel-card">
-            <span className="channel-icon web-icon"><MessageCircle size={21} /></span>
-            <h3>Web chat</h3>
-            <p>Report a local issue or look up a Pramaan reference.</p>
-            <div className="channel-actions">
-              <button onClick={() => startWebTask(shortcuts[0])}>Register a complaint</button>
-              <button onClick={() => startWebTask(shortcuts[1])}>Track a complaint</button>
-              <button className="link-button" onClick={openChat}>Open chat <ChevronRight size={15} /></button>
-            </div>
-          </article>
-          <article className="channel-card">
-            <span className="channel-icon voice-icon"><Phone size={21} /></span>
-            <h3>Voice call</h3>
-            <p>Speak with Pramaan in your browser using your microphone.</p>
-            <div className="channel-actions">
-              <button onClick={() => setMode('call')}>Try a call</button>
-            </div>
-          </article>
-          <article className="channel-card">
-            <span className="channel-icon message-icon">{config.telegram ? <Send size={21} /> : <MessagesSquare size={21} />}</span>
-            <h3>{messagingTitle}</h3>
-            <p>{config.telegramVoiceNotes ? 'Send a text or a short Hindi or English voice note.' : 'Report an issue or check a complaint from a messaging app.'}</p>
-            <div className="channel-actions">
-              {config.telegram && <a href={config.telegram} target="_blank" rel="noreferrer">Open Telegram <ExternalLink size={15} /></a>}
-              {config.whatsapp && <a href={config.whatsapp} target="_blank" rel="noreferrer">Open WhatsApp <ExternalLink size={15} /></a>}
-              <button className={config.telegram || config.whatsapp ? 'link-button' : undefined} onClick={() => setMode('messaging')}>
-                {config.telegram ? 'Telegram guide' : 'View messaging options'} <ChevronRight size={15} />
-              </button>
-            </div>
-          </article>
-        </div>
-      </section>
+      <HowItWorks onTrack={()=>startWebTask(shortcuts[1])}/>
+      <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
     </main>
-    <footer className="site-footer"><div className="content flex flex-wrap items-center justify-between gap-2.5"><span className="footer-brand">pramaan<span className="brand-period">.</span></span><a className="font-bold hover:underline" href="/staff">Officer sign in</a><span><ShieldCheck size={16} /> Hackathon prototype · Kanpur Nagar</span></div></footer>
-    {mode && <ModeDialog mode={mode} dismiss={() => setMode('')} config={config} onWebTask={startWebTask} />}
-  </>;
+    <footer className="site-footer"><div className="content"><Brand/><span><ShieldCheck size={16}/>Civic assistant prototype · Kanpur Nagar</span><a href="/staff">Officer login <ArrowUpRight size={14}/></a></div></footer>
+    {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
+  </div>;
 }
 

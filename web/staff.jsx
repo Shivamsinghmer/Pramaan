@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { AudioLines, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Brand } from './portal-ui';
+import { ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
 const icons = { priority:ShieldCheck,status:Check, transfer: ArrowRightLeft, funding: BadgeIndianRupee, task: ClipboardList };
@@ -113,17 +114,17 @@ function Dashboard({ data, send, busy }) {
     </div>
     <div className="staff-metrics">{[['Open cases',open.length],['Emergencies',open.filter(c=>c.priority==='emergency').length],['Pending requests',pending.length],['Funding requested',rupees(pending.reduce((sum,r)=>sum+(r.amount||0),0))]].map(([label,count]) =>
       <div key={label}><span>{label}</span><b>{count}</b></div>)}</div>
-    {user.head && <details className="mt-4 rounded-xl border border-green-900/15 bg-white p-4">
+    {user.head && <details className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-bold">Department workload · {loads.length} active officers</summary>
       <p className="my-3 text-sm">Emergency 4 points · Urgent 3 · Time-sensitive 2 · Routine 1 · Awaiting confirmation ½</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.values(desks).map(d=>{
         const team=loads.filter(o=>o.desk===d);
         return <div key={d} className="rounded-lg bg-stone-50 p-3"><b>{d} · {team.length}</b>
-          {team.map(o=><button key={o.id} className="mt-2 text-sm text-emerald-800" onClick={()=>{setTab('queue');filter('');search(o.id);select('');}}>{o.id} · {o.open} open · {o.load} pts</button>)}
+          {team.map(o=><button key={o.id} className="mt-2 text-sm text-indigo-800" onClick={()=>{setTab('queue');filter('');search(o.id);select('');}}>{o.id} · {o.open} open · {o.load} pts</button>)}
           {!team.length && <small>No active officer</small>}</div>;
       })}</div>
     </details>}
-    {next && <button className="mt-4 text-left text-emerald-900" onClick={()=>{setTab('queue');filter('');search('');select(next.id);}}>Next case · {priorities[next.priority]} · {next.category} · {next.location} <ArrowRight size={15}/></button>}
+    {next && <button className="mt-4 text-left text-indigo-900" onClick={()=>{setTab('queue');filter('');search('');select(next.id);}}>Next case · {priorities[next.priority]} · {next.category} · {next.location} <ArrowRight size={15}/></button>}
     <div className="staff-tabs">{Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={key===tab} onClick={()=>{ setTab(key);select('');search('');filter(''); }}>{label}</button>)}</div>
     <div className="staff-grid">
       <section className="queue-panel" aria-label="Case list">
@@ -186,13 +187,13 @@ export default function Staff() {
     finally { setBusy(false); }
   }
   return <main className="staff">
-    <header><div className="staff-wrap staff-row"><a href="/" className="brand inline-flex items-center"><span className="mark"><AudioLines size={20}/></span>pramaan.</a>
-      {data ? <button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button> : <a href="/">Resident portal</a>}</div></header>
+    <header><div className="staff-wrap staff-row"><Brand/>
+      {data ? <button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">
       {notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
       {data ? <Dashboard {...{data,send,busy}}/> : <form className="staff-login" onSubmit={e=>{e.preventDefault();key.current=new FormData(e.currentTarget).get('key').trim();send({action:'load'});}}>
         <span className="staff-shield"><ShieldCheck size={30}/></span><small>KANPUR NAGAR</small>
-        <h1>Staff sign in</h1><p>Use your assigned key to open your officer queue or district approval desk.</p>
+        <h1>Officer sign in</h1><p>Use your assigned key to open your officer queue or district approval desk.</p>
         <label>Staff access key<input type="password" name="key" required autoComplete="current-password" placeholder="Enter your private key"/></label>
         <button className="primary" disabled={busy}><KeyRound size={17}/>{busy?'Signing in…':'Open workspace'}</button>
       </form>}

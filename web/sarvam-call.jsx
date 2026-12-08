@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Phone, PhoneOff } from 'lucide-react';
+import { VoiceRing } from 'voice-ring';
+import { AudioLines, Phone, PhoneOff } from 'lucide-react';
 import { manageCallAudio } from './sarvam-audio.mjs';
 import { checkFiling, receiptGuard } from './voice-filing.mjs';
 
@@ -20,6 +21,18 @@ const greeting = 'नमस्ते, मैं प्रमाण हूँ, �
 
 export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);
+  const [paused, setPaused] = useState(true);
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPaused(motion.matches || document.hidden);
+    update();
+    motion.addEventListener('change', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      motion.removeEventListener('change', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
   const lastCall = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');
@@ -162,7 +175,12 @@ export default function SarvamCall({ config, onActiveChange }) {
     }
   }
 
-  return <div>
+  const ringState = ['listening', 'speaking', 'idle'].includes(status) ? status : 'processing';
+  return <div className="live-call">
+    <div className="voice-orbit" aria-hidden="true">
+      <VoiceRing size={136} state={ringState} theme="light" paused={paused} />
+      <AudioLines size={32}/>
+    </div>
     <p>Speak after Pramaan finishes. Look for <strong>Listening…</strong> before you answer.</p>
     {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label="Call transcript">
       {lines.map(({ role, content }, index) => <div key={index} className={`turn ${role === 'user' ? 'turn--user' : 'turn--assistant'}`}>
@@ -173,6 +191,6 @@ export default function SarvamCall({ config, onActiveChange }) {
     {filing && <p role="status"><strong>{filing}</strong></p>}
     {status === 'idle'
       ? <button className="primary" onClick={start}><Phone size={16} /> Start Sarvam call</button>
-      : <button className="primary" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> End call</button>}
+      : <button className="primary end-call" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> End call</button>}
   </div>;
 }

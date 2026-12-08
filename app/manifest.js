@@ -1,4 +1,4 @@
 export default function manifest() {
   return { name:'Pramaan Kanpur Nagar',short_name:'Pramaan',start_url:'/',display:'standalone',
-    background_color:'#fcfbf5',theme_color:'#133c32',icons:[{src:'/icon.svg',sizes:'any',type:'image/svg+xml'}] };
+    background_color:'#ffffff',theme_color:'#6249ed',icons:[{src:'/icon.svg',sizes:'any',type:'image/svg+xml'}] };
 }

@@ -74,10 +74,10 @@ export default function Inbox() {
   if(!questions.length && !note) return null;
   return <section aria-label="Complaint updates" className="content py-4" aria-live="polite">
     {note && <div className="flex items-center justify-between gap-3 py-2">{note}<button onClick={()=>setNote('')}>Dismiss</button></div>}
-    {questions.map(q=><article key={q.code} className="my-2 rounded-xl border border-green-200 bg-white p-5">
+    {questions.map(q=><article key={q.code} className="my-2 rounded-xl border border-indigo-200 bg-white p-5">
       <div className="flex items-center gap-2 text-sm"><Bell size={16}/>{q.reference} · {q.phase==='reason'?'More details':'Follow-up '+q.count+' of 5'}</div>
       <p className="my-3 font-bold">{q.text}</p>
-      <div className="flex flex-wrap gap-2">{q.choices.map(c=><button className="rounded-lg bg-emerald-900 px-4 py-2 text-sm text-white" key={c.value} disabled={busy} onClick={()=>sync(q.code,c.value)}>{c.label}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{q.choices.map(c=><button className="rounded-lg bg-indigo-700 px-4 py-2 text-sm text-white" key={c.value} disabled={busy} onClick={()=>sync(q.code,c.value)}>{c.label}</button>)}</div>
     </article>)}
   </section>;
 }

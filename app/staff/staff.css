@@ -1,38 +1,43 @@
-.staff { min-height:100vh; padding-bottom:60px; background:#f4f5ed; font-size:14px; color:var(--forest); overflow-wrap:anywhere }
+.staff { min-height:100vh; padding-bottom:60px; background:#f7f8fc; font-size:14px; color:var(--ink); overflow-wrap:anywhere }
 .staff-wrap { width:min(1200px,92%); margin:auto }
-.staff header { background:var(--forest); color:var(--paper); padding:18px 0 }
-.staff .mark,.staff-shield { color:var(--forest); background:#d6ebab }
+.staff header { background:white; border-bottom:1px solid var(--line); padding:22px 0 }
+.staff-shield { color:var(--accent); background:var(--tint) }
+.staff:has(.staff-login) { background:url('/kanpur.webp') bottom center / max(100%,1100px) auto no-repeat, linear-gradient(#f6f5ff,white 58%) }
+.staff .resident-link { display:inline-flex; gap:7px; align-items:center; font-weight:600 }
+.staff header a:hover,.staff header button:hover { color:var(--accent) }
 .staff button,.staff-request strong,.staff-location,.staff-actions,.staff-row,.staff-heading,.staff-tools,.staff-notice { display:flex; gap:8px; align-items:center }
 .staff button { font-weight:600; justify-content:center }
 .staff button:disabled { opacity:.5 }
 .staff-row,.staff-heading,.staff-notice { justify-content:space-between }
-.staff h1,.staff h2 { font:400 clamp(38px,5vw,60px)/1.12 var(--title-font); letter-spacing:-.025em; margin:6px 0 }
-.staff h2 { font-size:38px }
+.staff h1,.staff h2 { font:750 clamp(29px,4vw,40px)/1.12 var(--title-font); letter-spacing:-.025em; margin:6px 0 }
+.staff h2 { font-size:28px }
 .staff h3 { font-weight:700; font-size:18px }
-.staff small { display:block; color:#596b62; font-size:12px; line-height:1.55 }
+.staff small { display:block; color:var(--muted); font-size:12px; line-height:1.55 }
 .staff-heading { margin:36px 0 24px }
-.staff-heading small,.staff-login small { font-weight:700; letter-spacing:.13em }
+.staff-heading small,.staff-login small { font-weight:700; letter-spacing:.12em; color:var(--deep) }
 .staff .primary,.staff .secondary { padding:10px 16px; border-radius:9px }
-.staff .primary { background:var(--forest); color:white }
-.staff .primary:hover { background:var(--green) }
-.staff .secondary,.staff input,.staff select,.staff textarea { background:white; border:1px solid #cdd6cc }
-.staff .secondary:hover,.staff .case-row:hover { background:#f2f6e9 }
+.staff .primary { background:var(--accent); color:white }
+.staff .primary:hover { background:var(--deep) }
+.staff .secondary,.staff input,.staff select,.staff textarea { background:white; border:1px solid #dcddea }
+.staff .secondary:hover,.staff .case-row:hover { background:var(--tint) }
 .staff label { display:block; font-weight:600; margin:14px 0 }
 .staff input,.staff select,.staff textarea { width:100%; border-radius:8px; padding:10px; display:block; font-weight:400; margin-top:6px; min-width:0; font:inherit }
 .staff textarea { min-height:82px; resize:vertical; font-weight:400 }
-.staff-login,.staff-metrics,.queue-panel,.case-detail { border:1px solid var(--line); border-radius:18px; background:#fffefa; box-shadow:0 4px 14px #273d2310 }
-.staff-login { max-width:430px; margin:10vh auto; padding:clamp(24px,5vw,40px) }
+.staff-login,.staff-metrics div,.queue-panel,.case-detail { border:1px solid var(--line); border-radius:18px; background:white; box-shadow:0 4px 14px #24185908 }
+.staff-login { max-width:450px; margin:clamp(35px,10vh,110px) auto; border-radius:24px; box-shadow:0 12px 50px #32287b12; padding:clamp(24px,5vw,40px) }
 .staff-login p { color:var(--muted); margin:12px 0 24px; line-height:1.65 }
-.staff-login button { width:100% }
+.staff-login h1 { font-size:32px }
+.staff-login input,.staff-login button { min-height:48px; border-radius:12px }
+.staff-login button { width:100%; margin-top:20px }
 .staff-shield { padding:12px; border-radius:16px; display:inline-block; margin-bottom:26px }
-.staff-metrics { display:grid; grid-template-columns:repeat(4,1fr); padding:20px 0 }
-.staff-metrics div { padding:0 24px; border-left:1px solid var(--line); display:grid; gap:7px; color:var(--muted) }
-.staff-metrics div:first-child { border:0 }
-.staff-metrics b { font-size:28px; color:var(--forest); line-height:1.1; letter-spacing:-.03em }
+.staff-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:14px }
+.staff-metrics div { padding:20px; display:grid; gap:7px; color:var(--muted) }
+
+.staff-metrics b { font-size:28px; color:var(--ink); line-height:1.1; letter-spacing:-.03em }
 .staff-metrics div:nth-child(2) b { color:#aa3730 }
 .staff-tabs,.kind-tabs { display:flex; gap:22px; overflow:auto; margin:24px 0 18px }
 .staff-tabs button { flex:none; color:var(--muted); border-bottom:3px solid transparent; padding:10px 0 }
-.staff-tabs button[aria-pressed=true] { color:var(--forest); border-color:var(--green) }
+.staff-tabs button[aria-pressed=true] { color:var(--deep); border-color:var(--accent) }
 .staff-grid { display:grid; grid-template-columns:minmax(320px, .85fr) minmax(0,1.35fr); align-items:start; gap:20px }
 .queue-panel { overflow:hidden }
 .staff-tools { padding:18px 16px 10px }
@@ -43,35 +48,36 @@
 .queue-label { padding:0 18px 12px }
 .case-list { max-height:75vh; overflow:auto }
 .staff .case-row { display:grid; text-align:left; width:100%; justify-content:stretch; gap:3px; border-top:1px solid var(--line); padding:18px; font-weight:400 }
-.staff .case-row[aria-pressed=true] { box-shadow:inset 4px 0 var(--green); background:#e8f0df }
+.staff .case-row[aria-pressed=true] { box-shadow:inset 4px 0 var(--accent); background:var(--tint) }
 .case-row b { font-size:17px; margin-top:5px }
-.pill { font-size:12px; font-weight:700; text-transform:capitalize; padding:4px 10px; border-radius:30px; background:#e8eeeb; white-space:nowrap }
+.pill { font-size:12px; font-weight:700; text-transform:capitalize; padding:4px 10px; border-radius:30px; background:#eef0f6; white-space:nowrap }
 .pill.emergency,.pill.rejected,.staff-notice.error { color:#962d25; background:#ffe6df }
 .pill.urgent,.pill.pending { color:#854009; background:#ffebc9 }
 .pill.time-sensitive { color:#445297; background:#e7ebff }
-.pill.approved,.staff-notice { color:var(--forest); background:#dff1d1 }
-.case-detail { padding:clamp(18px,3vw,32px) }
+.pill.approved,.staff-notice { color:#10644c; background:#def7ed }
+.case-detail { animation:open-detail .25s var(--ease-out); padding:clamp(18px,3vw,32px) }
 .case-detail h2 { margin-top:16px }
 .complaint-text,.staff-request p { margin:14px 0; line-height:1.65; white-space:pre-wrap }
 .complaint-text { font-size:16px }
 .staff-actions { flex-wrap:wrap; margin-top:16px }
 .staff-form,.history-title { padding-top:22px; margin-top:24px; border-top:1px solid var(--line) }
-.kind-tabs { gap:4px; border-radius:10px; background:#eff1e9; padding:4px; margin:15px 0 }
+.kind-tabs { gap:4px; border-radius:10px; background:#f1f2f8; padding:4px; margin:15px 0 }
 .kind-tabs button { flex:1; padding:9px 4px; border-radius:8px; white-space:nowrap }
-.kind-tabs button[aria-pressed=true] { background:white; box-shadow:0 1px 4px #23351226 }
+.kind-tabs button[aria-pressed=true] { background:white; box-shadow:0 1px 4px #29245218 }
 .staff-request { border:1px solid var(--line); border-radius:12px; margin-top:14px; padding:16px }
 .staff-request small { margin-top:6px }
-.verdict { background:#f2f5ed; padding:12px; border-radius:8px }
+.verdict { background:#f6f6fc; padding:12px; border-radius:8px }
 .verdict p { margin:4px 0 }
 .staff-empty { text-align:center; padding:72px 0; color:var(--muted) }
 .staff-empty svg { margin:auto }
 .staff-notice { position:sticky; top:10px; margin-top:14px; padding:12px 16px; border-radius:10px; z-index:2 }
+@keyframes open-detail { from { opacity:0; transform:translateY(5px) } }
 @media(max-width:780px){
   .staff-grid { grid-template-columns:minmax(0,1fr) }
   .case-list { max-height:265px }
-  .staff-metrics { grid-template-columns:repeat(2,1fr); row-gap:20px }
-  .staff-metrics div { padding:0 14px }
-  .staff-metrics div:nth-child(3) { border:0 }
+  .staff-metrics { grid-template-columns:repeat(2,1fr); gap:10px }
+  .staff-metrics div { padding:15px }
+  .staff .resident-link { font-size:13px }
   .staff-heading { flex-wrap:wrap; margin:22px 0 }
   .staff-tabs { gap:16px; margin-top:14px }
   .kind-tabs button { font-size:12px }
