@@ -7,7 +7,7 @@ import { useComposerReveal } from './use-composer-reveal';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp, ArrowUpRight, Check, ChatQuestion, ClipboardList, Copy, FileSearch, IconSwap, ExternalLink, MapPin,
-  Menu, MessagesSquare, Mic, Languages, Phone, PhoneOff, UserLock, X, SquarePen, RotateCcw,
+  Menu, MessagesSquare, Mic, Languages, Phone, PhoneOff, UserLock, X, SquarePen, RotateCcw, ImageAdd,
 } from './icons';
 import { Brand, Mark, Questions, HowItWorks, AgentThinking, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
@@ -97,6 +97,11 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
   const [failed, setFailed] = useState(null);
   const [listening, setListening] = useState(false);
   const [speechNotice, setSpeechNotice] = useState('');
+  const [photoNotice, setPhotoNotice] = useState('');
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const picker = useRef(null);
   const composer = useComposerReveal(channel === 'web');
   const activeRequest = useRef(null);
   const transcript = useRef(null);
@@ -107,7 +112,46 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
 
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [messages, pending]);
+  }, [messages, pending, photoNotice, scanning]);
+
+  async function changePhoto(file) {
+    if (activeRequest.current) return;
+    if (file && (!['image/jpeg','image/png','image/webp'].includes(file.type) || !file.size || file.size>2097152)) {
+      setPhotoNotice('Choose a JPEG, PNG or WebP photo up to 2 MB.');
+      return;
+    }
+    const controller=new AbortController();
+    activeRequest.current=controller;
+    setScanning(true);
+    setPhotoNotice('');
+    try {
+      const preview=file ? await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      }) : '';
+      const response=await fetch('/api/chat/photo',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:file?preview.split(',')[1]:null}),
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),
+      });
+      const result=await response.json();
+      if (!response.ok) {
+        setPhotoNotice(typeof result==='string'?result:'Could not update this photo.');
+        return;
+      }
+      setUncertain(false);
+      setPhotoPreview(preview);
+      setMessages(items=>items.map((item,i)=>i===items.length-1?{...item,photo:result.photo}:item));
+    } catch {
+      setUncertain(true);
+      setPhotoNotice('Could not confirm the upload. Remove the photo or choose it again before submitting.');
+    } finally {
+      activeRequest.current=null;
+      setScanning(false);
+    }
+  }
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -131,6 +175,8 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       });
       const data = await response.json();
       if (!response.ok) throw new Error();
+      setPhotoNotice('');
+      if (!data.photo) setPhotoPreview('');
       if (data.ticket && (data.followups || data.telegramReceipt)) remember(session);
       setMessages(items => [...items, { ...data, role: 'assistant' }]);
       if (canSpeak && window.speechSynthesis) {
@@ -148,6 +194,8 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
   }
 
   function send(action = '', label = '') {
+    if (uncertain && action!=='cancel') return;
+    if (action==='cancel') setUncertain(false);
     const message = action ? '' : draft.trim();
     if ((!message && !action) || activeRequest.current || failed) return;
     const sendingPin = requestsPin && !action;
@@ -203,7 +251,10 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
   return <div className={`conversation conversation--${channel}`}>
     {channel === 'web' && messages.length > 0 && <div className="chat-heading">
       <span><Mark size={26}/>Pramaan assistant</span>
-      <button type="button" disabled={pending} onClick={() => {setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();}}><RotateCcw size={14}/>New chat</button>
+      <button type="button" disabled={pending || scanning} onClick={() => {
+        if (photoPreview || uncertain || messages.at(-1)?.photo) void fetch('/api/chat/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:null})}).catch(()=>{});
+        setUncertain(false); setPhotoNotice(''); setPhotoPreview(''); setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();
+      }}><RotateCcw size={14}/>New chat</button>
     </div>}
     <div className="chat-main">
       {(messages.length > 0 || pending) && <div className="transcript" ref={transcript} role="log" aria-label="Conversation">
@@ -212,10 +263,23 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
           <div className="bubble">
             <div>{item.text}</div>
             {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
-            {item.actions && index === messages.length - 1 && <div className="ticket-actions">
-              <button disabled={pending || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
-              <button disabled={pending || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
-            </div>}
+            {item.actions && index === messages.length - 1 && <>
+              {channel==='web' && <div className="report-photo">
+                <input type="file" hidden ref={picker} aria-label="Complaint photo" accept="image/jpeg,image/png,image/webp"
+                  onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file) void changePhoto(file);}}/>
+                <div>
+                  {item.photo && photoPreview && <img alt="Selected complaint photo" src={photoPreview}/>}
+                  <button type="button" disabled={scanning} onClick={()=>picker.current.click()}><ImageAdd size={17}/>{item.photo?'Replace photo':'Add a photo'}</button>
+                  {(item.photo || uncertain) && <button type="button" disabled={scanning} onClick={()=>changePhoto(null)}>Remove</button>}
+                </div>
+                <small role="status">{scanning?'Checking photo quality and visible text…':item.photo?'Photo scanned and attached. Check for faces or private details before submitting.':'Optional · JPEG, PNG or WebP up to 2 MB. Avoid faces and private details. Photos are scanned before filing.'}</small>
+                {photoNotice && <small role="alert">{photoNotice}</small>}
+              </div>}
+              <div className="ticket-actions">
+                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
+                <button disabled={pending || scanning || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
+              </div>
+            </>}
           </div>
         </div>)}
         {pending && <div className="typing" role="status"><AgentThinking/>Pramaan is responding…</div>}
@@ -252,7 +316,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
           </>}
           {canSpeak && <button className="call-button" type="button" onClick={toggleMic} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
           <button className="send-button" aria-label="Send message" type="submit"
-            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || Boolean(failed)}><ArrowUp size={22} strokeWidth={2} /></button>
+            disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || scanning || uncertain || Boolean(failed)}><ArrowUp size={22} strokeWidth={2} /></button>
         </div>
       </form>
     </div>

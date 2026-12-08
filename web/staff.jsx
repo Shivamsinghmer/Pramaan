@@ -146,6 +146,7 @@ function Dashboard({ data, send, busy }) {
           <div className="staff-row"><small>{item.id}</small><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
           <p className="complaint-text">{item.description || 'No description available.'}</p>
+          {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
           {item.site && <p>Landmark · {item.site}</p>}
           {item.when && <p>Reported timing · {item.when}</p>}
           <small>{item.desk} · {item.status} · {stamp(item.createdAt)}</small>
@@ -176,6 +177,20 @@ function Dashboard({ data, send, busy }) {
   </>;
 }
 
+function ResidentPhoto({complaint,send,busy}) {
+  const [photo,setPhoto]=useState('');
+  return <div className="my-3">
+    <button className="secondary" disabled={busy} aria-expanded={Boolean(photo)}
+      onClick={async()=>setPhoto(photo?'':(await send({action:'report-photo',complaint}))?.photo || '')}>
+      {photo?'Hide resident photo':'View resident photo'}
+    </button>
+    {photo && <figure className="my-2">
+      <img className="max-h-96 rounded-lg" alt="Photo submitted by the resident" src={'data:image/jpeg;base64,'+photo}/>
+      <figcaption>Scanned for quality and private text. Check that the photo matches the report.</figcaption>
+    </figure>}
+  </div>;
+}
+
 export default function Staff() {
   const key = useRef('');
   const [demo, setDemo] = useState(false);
@@ -194,7 +209,7 @@ export default function Staff() {
         setNotice({error:true,text:typeof result === 'string' ? result : 'Unable to complete this action.'});
         return false;
       }
-      if (body.action==='evidence') return result;
+      if (body.action==='evidence' || body.action==='report-photo') return result;
       setDemo(useDemo); setData(result); if (message) setNotice({text:message});
       return true;
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }

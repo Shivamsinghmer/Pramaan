@@ -115,6 +115,9 @@ function review(state, t) {
   ];
   if (state.when) details.push(`${t.timingLabel}\n${state.when}`);
   if (state.site) details.push((t===copy.hi?'पास का स्थान':'Landmark')+'\n'+state.site);
+  details.push(state.photo
+    ? (t===copy.hi?'जाँची हुई फ़ोटो जुड़ी है। हटाने के लिए /removephoto भेजें।':'Scanned photo attached. Send /removephoto to remove it.')
+    : (t===copy.hi?'चाहें तो अब एक फ़ोटो भेजें (2 MB तक)। चेहरे या निजी जानकारी न दिखाएँ।':'Optional: send one photo now (up to 2 MB). Avoid faces and private details.'));
   return { text: `${details.join('\n\n')}\n\n${t.review}`, choices: [t.confirm, t.edit, t.cancel] };
 }
 
@@ -136,6 +139,8 @@ function statusLine(ticket, language) {
     '\n'+(language==='hi'?'प्राथमिकता बदलने का अनुरोध':'Request priority review')+'\n/priority '+ticket.id+' '+(language==='hi'?'<कारण>':'<what changed>');
   return `${ticket.id}\n${copy[language].statusLabel} · ${status}${estimate}${review}${hint}`;
 }
+
+export const photoReview = state => review(state,copy[state.language==='hi'?'hi':'en']);
 
 export async function nextTelegramTurn(state, raw, { findComplaint, prepareComplaint }, { voice = false, detectedLanguage } = {}) {
   const message = raw.normalize('NFKC').trim();

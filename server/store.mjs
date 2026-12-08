@@ -61,6 +61,9 @@ export async function createCaseTables(tx) {
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_evidence (
     request_id uuid PRIMARY KEY REFERENCES pramaan_requests(id), photo bytea NOT NULL
   )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_report_photos (
+    complaint text PRIMARY KEY REFERENCES pramaan_complaints(id) ON DELETE CASCADE, photo bytea NOT NULL
+  )`);
 }
 
 async function initializeSchema(tx) {
@@ -83,6 +86,10 @@ async function initializeSchema(tx) {
   )`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_sessions (
     id text PRIMARY KEY, data jsonb NOT NULL, touched bigint NOT NULL
+  )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_draft_photos (
+    session text PRIMARY KEY REFERENCES pramaan_sessions(id) ON DELETE CASCADE,
+    photo bytea NOT NULL, expires bigint NOT NULL
   )`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_replies (
     session text NOT NULL, id text NOT NULL, data jsonb NOT NULL, touched bigint NOT NULL,

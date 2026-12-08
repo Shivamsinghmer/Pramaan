@@ -13,7 +13,7 @@ export const categories = {
 };
 
 const urban = [
-  ['govind-nagar', 'Govind Nagar', ['govind nagar', 'गोविंद नगर', 'गोविन्द नगर']],
+  ['govind-nagar', 'Govind Nagar', ['govind nagar', 'गोविंद नगर', 'गोविन्द नगर', 'گووند نگر', 'گوونِد نگر', 'گووندنگر']],
   ['kidwai-nagar', 'Kidwai Nagar', ['kidwai nagar', 'किदवई नगर']],
   ['barra', 'Barra', ['barra', 'बर्रा']],
   ['kakadeo', 'Kakadeo', ['kakadeo', 'kakadev', 'काकादेव']],

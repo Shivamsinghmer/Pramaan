@@ -8,6 +8,7 @@ import { issueTelegramReceipt } from './telegram-receipts.mjs';
 import { staffAction } from './staff.mjs';
 import { deliverFollowups } from './telegram.mjs';
 import { webInbox } from './followups.mjs';
+import { store } from './store.mjs';
 
 const env = process.env;
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -106,6 +107,7 @@ export async function serveApi(request) {
     }
     if (method === 'GET' && pathname === '/api/followups') {
       if (!env.CRON_SECRET || !matchesSecret(request.headers.get('authorization'),'Bearer '+env.CRON_SECRET)) throw fail(401,'Unauthorized.');
+      await store.query('DELETE FROM pramaan_draft_photos WHERE expires <= $1',[Date.now()]);
       return json(200,await deliverFollowups());
     }
     if (method === 'POST' && pathname === '/api/priority') {
@@ -142,6 +144,15 @@ export async function serveApi(request) {
     if (method === 'GET' && pathname.startsWith('/api/sarvam/')) {
       const { status, data } = await createVoiceSession(url, Object.fromEntries(request.headers));
       return json(status, data);
+    }
+    if (method === 'POST' && pathname === '/api/chat/photo') {
+      const site=request.headers.get('sec-fetch-site');
+      if (site && site!=='same-origin') throw fail(403,'Open Pramaan to attach a photo.');
+      const {session,requestId,photo}=await getBody(request,2800000);
+      if (typeof session!=='string' || !uuid.test(session) || typeof requestId!=='string' || !uuid.test(requestId) ||
+          (photo!==null && (typeof photo!=='string' || !/^[A-Za-z0-9+/]+=*$/.test(photo)))) throw fail(400,'Invalid photo request.');
+      return json(200,await sendTurn('web:'+session,requestId,'',photo===null?'remove-photo':'photo',
+        {photo:photo===null?null:Buffer.from(photo,'base64')}));
     }
     if (method === 'POST' && pathname === '/api/chat') {
       const { session, requestId, message = '', action = '', voicePin } = await getBody(request);

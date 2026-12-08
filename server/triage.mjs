@@ -4,30 +4,36 @@ import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import { categories, desks, resolvePlace, route } from './kanpur.mjs';
 
+import { childCentre, drainage, irrigation, matchText, regionalSignals } from './regional.mjs';
+
 const terms = {
-  ration: [/ration|fair.price|pds|grain|dealer|कोटेदार|राशन|अनाज|گندم|راشن/giu],
-  water: [/hand.?pump|drink(?:ing)? water|water supply|tap|water line|pipe burst|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|नल|पानी|पानि|پانی/giu],
+  ration: [/ration|fair.price|pds|grain|dealer|कोटेदार|कोटे से|राशन|अनाज|گندم|راشن/giu],
+  water: [/hand.?pump|drink(?:ing)? water|water supply|tap|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल|पानी|पानि|پانی/giu],
   power: [/electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
-  roads: [/pothole|road|bridge|street surface|स[ड़ड]क|गड्ढ|पुलिया|سڑک/giu],
+  roads: [/pothole|road|bridge|street surface|सड़?क|गड्ढ|पुलिया|पुल(?=\s|$)|सड़क|फुटपाथ|سڑک|پل(?=\s|$)/giu],
   anganwadi: [/anganwadi|anganbadi|child centre|आं?गनवा[ड़ड]|आँगनवा[ड़ड]|आंगनब[ाड़ड]+|آنگن/giu],
-  sanitation: [/sewage|drain|garbage|waste|नाली|सीवर|कू[ड़ड]|मैला|गंदगी|सफाई|نالی|کچرا/giu],
+  sanitation: [/sewage|drain|garbage|waste|नाली|सीवर|कचरा|कू[ड़ड]|शौचालय|मैला|गंदगी|सफाई|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
 };
 
-function localClassification(text) {
+function localClassification(value) {
+  const text=matchText(value);
+  if (childCentre.test(text)) return 'anganwadi';
+  if (irrigation.test(text) && !/पेयजल|पीने|बिजली|फीडर|بجلی|پینے|electric|drinking water/iu.test(text)) return null;
+  if (drainage.test(text) && /पानी|پانی|road|सड़क|سڑک/iu.test(text)) return 'sanitation';
   const score = Object.entries(terms).map(([key, rules]) => [
     key, rules.reduce((sum, regex) => sum + [...text.matchAll(regex)].length, 0),
   ]).sort((a,b) => b[1]-a[1]);
   const [first,second] = score;
-  const priorityCategory = /anganwadi|anganbadi|आँगनवा|आंगनवा|آنگن/iu.test(text) ? 'anganwadi'
-    : /(?:drain|sewage|नाली|सीवर|نالی).{0,35}(?:road|सड़क|सड़क)/iu.test(text) ? 'sanitation' : null;
-  return priorityCategory || (first[1] && first[1] > second[1] ? first[0] : null);
+  return first[1] && first[1] > second[1] ? first[0] : null;
 }
 
-export function signals(text) {
-  const affirmative = text.replace(/no (?:fallen or )?live wire|no electric shock|wire (?:has|had) not fallen|\b(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+on fire\b|करंट नहीं (?:लग रहा|लगा)|तार नहीं गिरा(?: है)?/giu, '');
-  const danger = /live wire|sparking wire|electrocut|electric shock|shock.{0,24}(?:touch|pole)|person.{0,20}trapped|trapped.{0,20}(?:person|child)|building collapsed|on fire|करंट|झटका|चिंगारी|आग लगी|तार गिरा है|کرنٹ/iu.test(affirmative);
-  const urgent = /only (?:source|tap|hand.?pump)|no alternative|whole (?:locality|village).{0,30}(?:without|power|water)|main water pipe burst|flood(?:ing|ed).{0,25}(?:entrance|home)|(?:एकमात्र|इकलौत[ाीे]).{0,22}(?:नल|पानी|हैंड|स्रोत)|पूरे गाँव की बिजली/iu.test(text);
-  const deadline = /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
+export function signals(value) {
+  const text=matchText(value);
+  const regional=regionalSignals(text);
+  const affirmative = text.replace(/no (?:fallen or )?live wire|no electric shock|wire (?:has|had) not fallen|\b(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+on fire\b/giu, '');
+  const danger = regional.danger || /live wire|sparking wire|electrocut|electric shock|shock.{0,24}(?:touch|pole)|person.{0,20}trapped|trapped.{0,20}(?:person|child)|building collapsed|on fire/iu.test(affirmative);
+  const urgent = regional.urgent || /only (?:source|tap|hand.?pump)|no alternative|whole (?:locality|village).{0,30}(?:without|power|water)|main water pipe burst|flood(?:ing|ed).{0,25}(?:entrance|home)/iu.test(text);
+  const deadline = regional.deadline || /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
   return {
     priority: danger ? 'emergency' : urgent ? 'urgent' : deadline ? 'time-sensitive' : 'routine',
     sensitive: /bribe|kickback|rishwat|रिश्वत|घूस|رشوت|under the table|पैसे (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text),

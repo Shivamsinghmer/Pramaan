@@ -22,6 +22,7 @@ const schema = z.union([
   z.strictObject({ ...fields,kind:z.literal('status'),proposed:z.enum(['Site visited','In progress']) }),
   z.strictObject({ ...fields,kind:z.literal('status'),proposed:z.literal('Awaiting confirmation'),photo:z.string().min(20).max(2800000) }),
   z.strictObject({action:z.literal('evidence'), id:z.uuid()}),
+  z.strictObject({action:z.literal('report-photo'), complaint}),
 ]);
 
 function reject(status, message) {
@@ -55,6 +56,7 @@ async function dashboard(tx, user) {
     const restricted = (signal.sensitive || data.sensitive) && !user.head;
     const priority=priorityOf(data);
     return { id, category, status, createdAt, desk, priority, officer,
+      ...(data.hasPhoto && !restricted ? {hasPhoto:true} : {}),
       ...(user.demo && user.head && data.follow ? {simulation:question(data)} : {}),
       dueAt:estimate(data),alert:data.alert || (!officer && status!=='Resolved' ? 'No active officer at this desk' : null),feedback:data.feedback,feedbackAt:data.feedbackAt,
       attempts:data.follow?.count ?? data.attempts, linked:Boolean(data.contact || data.owner),
@@ -143,6 +145,15 @@ export async function staffAction(headers, body) {
       if (!demo || !user.head) reject(403,'Simulation is only available at the district demo desk.');
       await simulateReply(tx,input.data);
       return dashboard(tx,user);
+    }
+    if (input.data.action==='report-photo') {
+      if (demo) reject(404,'Photo unavailable.');
+      const {rows:[row]}=await tx.query(`SELECT p.photo,c.data FROM pramaan_report_photos p
+        JOIN pramaan_complaints c ON c.id=p.complaint LEFT JOIN pramaan_assignments a ON a.complaint=c.id
+        WHERE c.id=$1 AND ($2::boolean OR (c.data->>'desk'=$3 AND a.officer=$4))`,
+        [input.data.complaint,user.head,desks[user.desk] ?? null,user.id]);
+      if (!row || (!user.head && (row.data.sensitive || signals(row.data.description || '').sensitive))) reject(404,'Photo unavailable.');
+      return {photo:Buffer.from(row.photo).toString('base64')};
     }
     if (input.data.action==='evidence') {
       const {rows:[e]}=await tx.query(`SELECT photo FROM pramaan_evidence e JOIN pramaan_requests r ON e.request_id=r.id

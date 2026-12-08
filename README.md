@@ -2,6 +2,18 @@
 
 Pramaan is a Kanpur Nagar civic grievance prototype built with Next.js App Router, Tailwind CSS, and Node.js. Web chat, Telegram, and the local call simulation use the same PostgreSQL complaint store and Kanpur triage logic. Live Sarvam can use the same store through the complaint tools below.
 
+## Regional language checks
+
+Run `npm run eval:up` for 100 grievance scenarios in seven language varieties. See [evaluation scope and scoring](eval/Task.md) for coverage and reproduction. Run `npm run eval` separately for the original workflow and routing cases.
+
+## Optional resident photos
+
+At the review step in web chat, choose **Add a photo**. In a private Telegram conversation, send the photo without a caption at the same step. Send `/removephoto` to remove it. One JPEG, PNG or WebP up to 2 MB and 25 megapixels can accompany a complaint. A photo never counts as filing consent.
+
+The Node server decodes and re-encodes the image without metadata. It checks exposure and contrast and uses packaged English and Hindi Tesseract data to look for personal text. This screening can miss private details. Keep faces, documents and account information out of the picture. It does not verify the scene or decide priority. The original bytes and extracted text are not saved.
+
+Only the processed photo is staged in PostgreSQL. Draft photos expire after 24 hours and the scheduled follow-up job purges expired files. Cancel or remove deletes the staged photo. Filing moves it to private case storage in the same transaction. Only the assigned officer and district head can request the photo. Restricted reports are visible in full only to the district head.
+
 ## Officer workspace
 
 Select **Demo cases** at sign-in or in the staff toolbar to explore fictitious reports with the same officer credentials. Live cases remain the default. The first authenticated demo load creates a separate `pramaan_demo` schema in the same PostgreSQL database. The shipped roster has 14 officers, with five examples each. Changes persist, so refreshing or switching workspaces does not reset the examples. The district head reviews requests and can simulate resident replies and missed reminders. Attachments supplied with the examples are clearly marked placeholders. Demo reports never enter the resident inbox, Telegram delivery worker or live workload calculations.

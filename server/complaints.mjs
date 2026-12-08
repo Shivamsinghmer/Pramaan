@@ -3,7 +3,8 @@ import { signals, triage } from './triage.mjs';
 import { store } from './store.mjs';
 import { allocate, priorityOf, ranks } from './assignment.mjs';
 import { estimate, schedule, webOwner, save } from './followups.mjs';
-import { containsPrivateDetails, nextTelegramTurn } from './telegram-flow.mjs';
+import { containsPrivateDetails, nextTelegramTurn, photoReview } from './telegram-flow.mjs';
+import { scanPhoto } from './photos.mjs';
 
 export const sampleReference = 'PRM-DEMO';
 const sample = {
@@ -12,7 +13,7 @@ const sample = {
 };
 const referencePattern = /\bPRM-(?:[A-Z0-9]{16}|DEMO)\b/i;
 const prompts = {
-  report: 'What happened? Describe the civic issue you want to report.',
+  report: 'What happened? Describe the civic issue you want to report. You can add a photo when you review the complaint.',
   track: 'Enter your complaint reference, or try PRM-DEMO for a sample update.',
   help: 'You can report drinking water, sanitation, electricity, roads, ration, and Anganwadi issues in Kanpur Nagar. I can also look up a Pramaan complaint by its reference.',
   emergency: 'Keep away from the danger and call 112 if it’s safe to do so. Pramaan cannot dispatch emergency responders.',
@@ -244,20 +245,58 @@ export async function savedTurn(session, requestId, db = store) {
 }
 
 export async function sendTurn(session, requestId, message, action, input) {
+  const telegram=session.startsWith('telegram:');
+  const attaching=action==='photo' || action==='remove-photo';
+  const stale=()=>{throw Object.assign(new Error('Review your complaint before adding a photo.'),{status:409});};
+  let cleaned, version;
+  if (attaching) {
+    const existing=await savedTurn(session,requestId);
+    if (existing) return existing;
+    const {rows:[draft]}=await store.query('SELECT data,touched FROM pramaan_sessions WHERE id=$1',[session]);
+    if (draft?.data.step!=='review' || draft.data.lookup || draft.data.voiceReference) stale();
+    version=draft.touched;
+    // Do expensive work before taking a database connection or locking the draft.
+    if (action==='photo') cleaned=await scanPhoto(input?.photo);
+  }
   return store.transaction(async tx => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pramaan:session:' + session]);
     const existing = await savedTurn(session, requestId, tx);
     if (existing) return existing;
-    const { rows: [current] } = await tx.query('SELECT data FROM pramaan_sessions WHERE id = $1', [session]);
+    const { rows: [current] } = await tx.query('SELECT data,touched FROM pramaan_sessions WHERE id = $1', [session]);
     const state = current?.data ?? {};
-    const turn = session.startsWith('telegram:')
+    const now = Date.now();
+    let turn;
+    if (attaching) {
+      if (version!==current?.touched || state.step!=='review') stale();
+      if (cleaned) await tx.query(`INSERT INTO pramaan_draft_photos VALUES ($1,$2,$3)
+        ON CONFLICT (session) DO UPDATE SET photo=EXCLUDED.photo,expires=EXCLUDED.expires`,[session,cleaned,now+86400000]);
+      else await tx.query('DELETE FROM pramaan_draft_photos WHERE session=$1',[session]);
+      const next={...state,photo:Boolean(cleaned)};
+      turn={state:next,reply:telegram?photoReview(next):{photo:next.photo}};
+    } else turn = telegram
       ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
       : await nextTurn(tx, state, message, action, input?.voicePin);
-    const now = Date.now();
+    if (state.photo && !attaching && !turn.state.photo) {
+      const {rows:[file]}=await tx.query('DELETE FROM pramaan_draft_photos WHERE session=$1 RETURNING photo,expires',[session]);
+      if (turn.record) {
+        if (!file || Number(file.expires)<=now) {
+          const next={...state,photo:false};
+          const reply=telegram?photoReview(next):{text:'Submit this complaint?',actions:['submit','cancel'],photo:false};
+          reply.text=(next.language==='hi'?'फ़ोटो की समय सीमा समाप्त हुई। दोबारा फ़ोटो भेजें या बिना फ़ोटो के पुष्टि करें।':'Photo expired. Attach it again or confirm without a photo.')+'\n\n'+reply.text;
+          turn={state:next,reply};
+        } else {
+          cleaned=file.photo;
+          turn.record.hasPhoto=true;
+          turn.reply.text+=state.language==='hi'?'\nफ़ोटो संलग्न है।':'\nPhoto attached.';
+        }
+      }
+    }
+    if (!telegram && turn.reply.actions && turn.state.photo) turn.reply.photo=true;
     if (turn.record) {
       if (session.startsWith('telegram:')) turn.record.contact=session;
       else turn.record.owner=webOwner(session);
       await insertComplaint(tx, turn.record);
+      if (turn.record.hasPhoto) await tx.query('INSERT INTO pramaan_report_photos VALUES ($1,$2)',[turn.record.id,cleaned]);
     }
     if (turn.reply.telegramReceipt) {
       const {rows:[row]}=await tx.query(`SELECT c.data FROM pramaan_complaints c JOIN pramaan_voice_receipts v

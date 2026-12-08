@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { requestPriority, savedTurn, sendTurn } from './complaints.mjs';
 import { telegramFeedback, runFollowups } from './followups.mjs';
 import { speechToTextConfigured, transcribeSpeech } from './sarvam-stt.mjs';
+import { photoLimit } from './photos.mjs';
 import { redeemTelegramReceipt, telegramReceiptCommand } from './telegram-receipts.mjs';
 
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -32,17 +33,18 @@ function telegramMessage(chatId, { text, choices, webTracking }) {
   };
 }
 
-async function downloadAudio(fileId, signal) {
+async function downloadMedia(fileId, signal, image=false) {
+  const limit=image?photoLimit:maxAudioBytes;
   const { file_path: path, file_size: size } = await telegramApi('getFile', { file_id: fileId }, signal);
-  if (size > maxAudioBytes) return null;
+  if (size > limit) return null;
   if (typeof path !== 'string' || !/^[\w./-]+$/.test(path) ||
       path.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('Invalid media path.');
-  const extension = path.match(formats)?.[1]?.toLowerCase();
-  if (!extension) throw Object.assign(new Error('Unsupported audio format.'), { status: 415 });
+  const extension = path.match(image?/\.(jpeg|jpg|png|webp)$/i:formats)?.[1]?.toLowerCase();
+  if (!extension) throw Object.assign(new Error('Unsupported media format.'), { status: 415 });
 
   const response = await fetch(`https://api.telegram.org/file/bot${token}/${path}`, { redirect: 'error', signal });
-  if (!response.ok || !response.body) throw new Error('Voice download failed.');
-  if (Number(response.headers.get('content-length')) > maxAudioBytes) {
+  if (!response.ok || !response.body) throw new Error('Media download failed.');
+  if (Number(response.headers.get('content-length')) > limit) {
     await response.body.cancel();
     return null;
   }
@@ -50,10 +52,10 @@ async function downloadAudio(fileId, signal) {
   let bytes = 0;
   for await (const chunk of response.body) {
     bytes += chunk.length;
-    if (bytes > maxAudioBytes) return null;
+    if (bytes > limit) return null;
     chunks.push(chunk);
   }
-  return { audio: Buffer.concat(chunks, bytes), filename: 'telegram.' + (extension === 'oga' ? 'ogg' : extension) };
+  return { bytes: Buffer.concat(chunks, bytes), filename: 'telegram.' + (extension === 'oga' ? 'ogg' : extension) };
 }
 
 const pendingVoiceUpdates = new Map();
@@ -66,9 +68,9 @@ async function voiceTurn(media, session, id) {
   let transcript;
   try {
     const signal = AbortSignal.timeout(25_000);
-    const file = await downloadAudio(media.file_id, signal);
+    const file = await downloadMedia(media.file_id, signal);
     if (!file) return { text: voiceLimit };
-    transcript = await transcribeSpeech(file.audio, file.filename, signal);
+    transcript = await transcribeSpeech(file.bytes, file.filename, signal);
   } catch (error) {
     if ([400, 413, 415, 422].includes(error.status)) return { text: voiceUnclear };
     if (error.status) console.warn(`Telegram speech transcription failed (HTTP ${error.status}).`);
@@ -84,6 +86,23 @@ export async function telegramResponse(update) {
   if (chat?.type !== 'private' || !Number.isSafeInteger(chat.id) || !Number.isSafeInteger(update.update_id)) return null;
   const session = 'telegram:' + chat.id;
   const id = String(update.update_id);
+  const image=update.message.photo?.at(-1) || (/^image\/(jpeg|png|webp)$/.test(document?.mime_type)?document:null);
+  const remove=text?.trim().toLowerCase()==='/removephoto';
+  if (image || remove) {
+    const existing=await savedTurn(session,id);
+    if (existing) return telegramMessage(chat.id,existing);
+    if (update.message.caption) return telegramMessage(chat.id,{text:'Please send the description as text first, then the photo without a caption at review.\nपहले विवरण लिखें। समीक्षा के समय बिना कैप्शन के फ़ोटो भेजें।'});
+    try {
+      const file=image && !(image.file_size>photoLimit) ? await downloadMedia(image.file_id,AbortSignal.timeout(6500),true) : null;
+      if (image && !file) return telegramMessage(chat.id,{text:'Send one photo up to 2 MB. 2 MB तक की एक फ़ोटो भेजें।'});
+      return telegramMessage(chat.id,await sendTurn(session,id,'',remove?'remove-photo':'photo',{photo:file?.bytes}));
+    } catch (error) {
+      const message=error.status===409?'Send a photo when reviewing the complaint.\nशिकायत की समीक्षा के समय फ़ोटो भेजें।'
+        :(error.status===422?error.message:'Could not attach this photo. Try again or continue without one.')+
+        '\nफ़ोटो नहीं जुड़ी। निजी जानकारी हटाकर साफ़ फ़ोटो भेजें या बिना फ़ोटो के आगे बढ़ें।';
+      return telegramMessage(chat.id,{text:message});
+    }
+  }
   const media = voice || audio ||
     (formats.test(document?.file_name || '') && /^(?:audio\/|application\/(?:ogg|octet-stream)$)/i
       .test(document.mime_type || 'application/octet-stream') ? document : null);

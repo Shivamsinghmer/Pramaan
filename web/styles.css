@@ -117,6 +117,13 @@ svg,.mark {flex:none;vertical-align:middle}
 .ticket-status[data-status="Resolved"] {color:var(--success-text)}
 .ticket-status:is([data-status="Disputed"],[data-status="Not confirmed"]) {color:var(--warning-text)}
 .ticket-actions {margin-top:10px}
+.report-photo {margin:14px 0;padding:12px 0;border-block:1px solid var(--edge)}
+.report-photo > div,.report-photo button {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.report-photo button {font-size:14px;font-weight:600;padding:8px;color:var(--deep);border-radius:var(--radius)}
+.report-photo button:hover {background:var(--tint)}
+.report-photo img {width:78px;height:64px;object-fit:contain;border-radius:var(--radius);background:var(--surface)}
+.report-photo small {display:block;color:var(--subtext);font-size:13px;line-height:1.5;margin-top:5px}
+.report-photo [role=alert] {color:var(--danger-text)}
 .primary,.secondary,.ticket-actions button,.preview-caption button {border-radius:var(--radius);padding:10px 16px;display:inline-flex;gap:8px;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:1.4;text-decoration:none}
 .primary,.ticket-actions button:first-child {background:var(--accent);color:var(--foreground-on-orange)}
 .secondary,.ticket-actions button+button {background:var(--surface);border:1px solid var(--line);color:var(--ink)}

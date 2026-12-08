@@ -1,5 +1,15 @@
 # Pramaan grievance intake and tracking scenario eval
 
+## Uttar Pradesh multilingual registration matrix
+
+Run `npm run eval:up -- --output results.json` for all 700 cases. Filter with `--language Awadhi` or `--topic sole-handpump-dry`. The optional `--quick` flag skips filing and cannot establish a registration pass.
+
+Three fixture files cover 100 scenarios, with parallel Hindi, Awadhi, Bhojpuri, Braj, Bundeli, Kannauji and Urdu utterances. Each synthetic utterance has independent category, urgency and sensitivity labels. Seven input varieties are covered, without a claim of native-speaker validation or exhaustive dialect coverage. Seventy-two topics target the six configured categories. Twenty-eight other public-service topics must remain unclassified for human review. Neither a location match nor a successful filing proves that the service operates statewide.
+
+The verifier runs the actual LangGraph pipeline with a recognized Kanpur locality and an out-of-district location. A known service must reach its configured desk, an unknown road owner or other jurisdiction must go to review, and immediate danger must trigger priority review and emergency guidance. Sensitive reports require redaction. The full run also sends each description and locality through web intake, checks the review before explicit submission, retries the same request ID and inspects the persisted description, category, desk, priority, sensitivity and estimated date. Each case must satisfy every check. Test writes go to disposable PostgreSQL-compatible storage. External services and tracing are disabled. The printed SHA-256 digest identifies the inputs and labels for comparisons.
+
+This benchmark measures written intake, routing and filing. It does not grade speech recognition, translated assistant responses, real-world resolution, or the accuracy of untested wording.
+
 **Status:** Draft, agent-reviewed.
 
 These regression cases exercise the production request handlers in [server/api.mjs](../server/api.mjs), the complaint state machines, the LangGraph triage workflow, and their PostgreSQL writes. [cases.mjs](cases.mjs) defines the workflow inputs and verifiers. [triage-cases.mjs](triage-cases.mjs) defines the independent routing expectations. All inputs are synthetic.
