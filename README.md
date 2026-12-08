@@ -18,6 +18,8 @@ Only the processed photo is staged in PostgreSQL. Draft photos expire after 24 h
 
 ## Officer workspace
 
+Use **Original**, **हिंदी** or **English** above a report to change its display language. Demo translations are built in. For eligible live reports, the assigned officer or district head can request a machine translation from Sarvam. Only the description is sent. Restricted reports and descriptions flagged for private details stay local. Check the original before acting. Translations never replace the stored report. Set the optional server variable `SARVAM_TRANSLATION_API_KEY` to use a separate model key. Otherwise the server uses `SARVAM_STT_API_KEY`.
+
 Select **Demo cases** at sign-in or in the staff toolbar to explore fictitious reports with the same officer credentials. Live cases remain the default. The first authenticated demo load creates a separate `pramaan_demo` schema in the same PostgreSQL database. The shipped roster has 14 officers, with five examples each. Changes persist, so refreshing or switching workspaces does not reset the examples. The district head reviews requests and can simulate resident replies and missed reminders. Attachments supplied with the examples are clearly marked placeholders. Demo reports never enter the resident inbox, Telegram delivery worker or live workload calculations.
 
 Run `npm run build`, start the Next.js server, and run `npx velox-themes@1 check http://127.0.0.1:4173/` to check the current homepage. Passing the URL avoids picking up a stale static build in `dist/`.

@@ -259,3 +259,52 @@ test('Hindi handpump flow collects a landmark once, preserves corrections and ho
   assert.match((await turn('मुझे पहले से दर्ज शिकायत का अपडेट चाहिए')).text,/नंबर/);
   assert.match((await turn('01234567')).text,/Track complaint/);
 });
+
+test('translation uses only authorized descriptions, supports both languages and blocks private content',async t=>{
+  const description='हमनी के गली में दू दिन से नल में पानी नइखे आवत।';
+  const {id:complaint}=await registerComplaint(description,'Govind Nagar');
+  const row=(await visit(water)).cases.find(c=>c.id===complaint);
+  assert.ok(row.canTranslate);
+  const body={action:'translate',complaint,target:'en'};
+  process.env.SARVAM_TRANSLATION_API_KEY='isolated-test';
+  t.after(()=>delete process.env.SARVAM_TRANSLATION_API_KEY);
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls++;
+    assert.equal(url,'https://api.sarvam.ai/v1/chat/completions');
+    const req=JSON.parse(options.body);
+    assert.equal(req.messages.at(-1).content,description);
+    assert.ok(!options.body.includes('Govind Nagar')&&!options.body.includes(complaint));
+    const content=req.messages[0].content.includes('standard Hindi')?'हमारी गली में दो दिन से पानी नहीं आ रहा है।':'The taps in our lane have been dry for two days.';
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]});
+  });
+  await visit('nobody',body,401);
+  await visit(power,body,404);
+  await visit(water,{...body,target:'fr'},400);
+  await visit(water,{...body,description:'arbitrary'},400);
+  assert.equal(calls,0);
+  assert.match((await visit(water,body)).translation,/two days/);
+  assert.match((await visit('head',body)).translation,/two days/);
+  assert.match((await visit('head',{...body,target:'hi'})).translation,/दो दिन/);
+  assert.equal(calls,2);
+  assert.equal((await visit(water)).cases.find(c=>c.id===complaint).description,description);
+  for(const text of ['The water officer demanded a bribe','Call ९८७६५४३२१० about this tap','Please check the OTP 1234','Account number 123456']){
+    await store.query("UPDATE pramaan_complaints SET data=jsonb_set(data,'{description}',to_jsonb($1::text)) WHERE id=$2",[text,complaint]);
+    await visit(water,body,404);
+    await visit('head',body,404);
+  }
+  assert.equal(calls,2);
+});
+test('provider faults and transliterations leave the original case accessible',async t=>{
+  const {id:complaint}=await registerComplaint('The tap outside the library is leaking.','Govind Nagar');
+  await visit(water);
+  process.env.SARVAM_TRANSLATION_API_KEY='isolated-test';
+  t.after(()=>delete process.env.SARVAM_TRANSLATION_API_KEY);
+  let failed=true;
+  t.mock.method(globalThis,'fetch',async()=>failed?new Response(null,{status:429}):Response.json({choices:[{finish_reason:'stop',message:{content:'Hamni ke gali mein pani nahi aa raha hai.'}}]}));
+  const body={action:'translate',complaint,target:'en'};
+  await visit(water,body,502);
+  failed=false;
+  await visit(water,body,502);
+  assert.match((await visit(water)).cases.find(c=>c.id===complaint).description,/library/);
+});

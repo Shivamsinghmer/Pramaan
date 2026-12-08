@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import { Meter as AriaMeter } from 'react-aria-components';
 import { languages } from '../shared/chat-languages.mjs';
 import { ThemeToggle } from './theme-toggle';
 import { Brand } from './portal-ui';
-import { Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
+import { Languages, Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
 
 const languageNames=Object.fromEntries(languages.map(([code,native,name])=>[code,native+' · '+name]));
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
@@ -160,6 +160,9 @@ function Dashboard({ data, send, busy }) {
     (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status,languageNames[c.demoLanguage]].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item = visible.find(c => c.id === selected) || visible[0];
   const details=useRef(null);
+  useLayoutEffect(()=>{
+    if(details.current) details.current.scrollTop=0;
+  },[item?.id,tab]);
   function navigate(key,options={}){
     setTab(key);select(options.id||'');search('');filter(options.priority||'');setOwner(options.owner||'');setFunding(!!options.funding);
   }
@@ -176,29 +179,30 @@ function Dashboard({ data, send, busy }) {
     ['Funding requested',rupees(funds.reduce((sum,r)=>sum+Number(r.amount||0),0)),BadgeIndianRupee,'pending',{funding:true}],
   ];
   return <div className="desk-shell">
-    <aside className="desk-side">
-      <div className="desk-id"><span>{user.head?'DH':'OF'}</span><div><b>{user.head?'District head':'Officer'}</b><small>{user.id}</small></div></div>
-      <nav aria-label="Workspace">{tabs.map(([key,label,Icon,list])=>
-        <button key={key} aria-pressed={key===tab} onClick={()=>navigate(key)}><Icon size={17}/>{label}<span>{list.length}</span></button>)}</nav>
-      {next&&<button className="next-case" onClick={()=>navigate('queue',{id:next.id})}><small>Next in queue <ArrowRight size={15}/></small>
-        <strong>{next.category}</strong><span>{next.location}</span><b className={'pill '+next.priority}>{priorities[next.priority]}</b></button>}
-    </aside>
     <div className="desk-main">
-    {user.demo && <div className="demo-banner"><strong>Demo workspace</strong> Sample reports and evidence. No residents will be contacted.</div>}
-    <div className="staff-heading"><div><small>KANPUR NAGAR / {user.head?'DISTRICT HEAD':'OFFICER'}</small>
-      <h1>{user.head?'District overview':desks[user.desk]}</h1></div>
-      <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
+    <div className="staff-heading">
+      <div><small>KANPUR NAGAR · {user.head?'DISTRICT HEAD':'OFFICER'} · {user.id}</small>
+        <h1>{user.head?'District overview':desks[user.desk]}</h1></div>
+      <div className="desk-tools">
+        {user.demo&&<span className="demo-flag">Demo workspace · Sample cases only</span>}
+        <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
+      </div>
     </div>
     <div className="desk-stats">{metrics.map(([label,value,Icon,key,options])=>
-      <button key={label} onClick={()=>navigate(key,options)}><span><Icon size={16}/>{label}</span><strong>{value}</strong></button>)}</div>
+      <button key={label} onClick={()=>navigate(key,options)}><span>{label}</span><strong>{value}</strong><i><Icon size={19}/></i></button>)}</div>
+    <nav className="desk-nav" aria-label="Workspace">{tabs.map(([key,label,Icon,list])=>
+      <button key={key} aria-pressed={key===tab} onClick={()=>navigate(key)}><Icon size={16}/>{label}<span>{list.length}</span></button>)}
+      {next&&<button className="next-case" onClick={()=>navigate('queue',{id:next.id})}>Next in queue <ArrowRight size={15}/></button>}
+    </nav>
     {tab==='workload'?<Workload {...{loads,desks}} openOfficer={owner=>navigate('queue',{owner})}/>:
     <div className="staff-grid">
       <section className="queue-panel" aria-label="Case list">
         <div className="queue-heading"><h2>{funding?'Funding requests':owner||title}</h2><span>{visible.length}</span>
           {(query||priority||owner||funding)&&<button onClick={()=>navigate(tab)}>Clear filters</button>}</div>
-        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder={user.demo?"Search cases or language":"Search cases"}/></label>
+        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder={user.demo?"Search case or language":"Search cases"}/></label>
         {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>filter(e.target.value)}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
-        <small className="queue-label">{tab==='history'?'Decision history':'Highest urgency first, then oldest'}</small>
+
+        {!visible.length&&<p className="empty-queue">No items in this view</p>}
         <div className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
           <span className="staff-row"><b>{c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span></span>
           <span className="queue-address">{c.location || c.complaint}{c.demoLanguage&&<bdi className="report-language">{languageNames[c.demoLanguage].split(' · ')[1]}</bdi>}</span>
@@ -210,11 +214,10 @@ function Dashboard({ data, send, busy }) {
         {!item ? <div className="staff-empty"><Inbox size={36}/><h2>{query || priority ? 'No matches' : 'Nothing here yet'}</h2><p>{query || priority ? 'Try changing your search or priority.' : 'Refresh to check for new activity.'}</p></div> :
         tab === 'history' ? <><small>{item.complaint}</small><Request key={item.id} request={item} send={send} busy={busy}/></> :
         <div key={item.id} className="desk-reveal">
-          <div className="staff-row"><small>{item.id}</small><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
-          <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
+          <div className="detail-title"><h2>{item.category}</h2><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
+          <div className="detail-meta"><span className="staff-location"><MapPin size={15}/>{item.location}</span><small>{item.id}</small></div>
           <CaseTracker item={item}/>
-          {item.demoLanguage&&<small className="report-caption">Resident report · <bdi>{languageNames[item.demoLanguage]}</bdi></small>}
-          <p className="complaint-text" lang={item.demoLanguage} dir="auto">{item.description || 'No description available.'}</p>
+          <ReportText key={item.id+String(!!item.canTranslate)} {...{item,send,busy}}/>
           {item.hasCallback && <ResidentCallback key={item.id} complaint={item.id} send={send} busy={busy}/>}
           {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
           {item.impact && <p>Resident impact · {item.impact}</p>}
@@ -244,6 +247,39 @@ function Dashboard({ data, send, busy }) {
     </div>}
     </div>
   </div>;
+}
+
+function ReportText({item,send,busy}) {
+  const [mode,setMode]=useState('original');
+  const [saved,setSaved]=useState({});
+  const [pending,setPending]=useState('');
+  const available=item.translations||item.canTranslate;
+  const versions={original:item.description,...item.translations,...saved};
+  async function choose(target){
+    if(versions[target]){setMode(target);return;}
+    if(!item.canTranslate||busy)return;
+    setPending(target);
+    const result=await send({action:'translate',complaint:item.id,target});
+    setPending('');
+    if(result?.translation){
+      setSaved(prev=>({...prev,[target]:result.translation}));
+      setMode(target);
+    }
+  }
+  return <section className="report-box" aria-label="Resident report">
+    <div className="report-bar">
+      <div><Languages size={16}/>{item.demoLanguage?<bdi>{languageNames[item.demoLanguage]}</bdi>:'Resident report'}</div>
+      {available&&<div className="report-switch" role="group" aria-label="Translate complaint">
+        {Object.entries({original:'Original',hi:'हिंदी',en:'English'}).map(([code,label])=>
+          <button type="button" key={code} aria-pressed={mode===code} disabled={busy}
+            lang={code==='hi'?'hi':'en'} onClick={()=>choose(code)}>{label}</button>)}
+      </div>}
+    </div>
+    <p className="complaint-text" aria-live="polite" lang={mode==='original'?item.demoLanguage:mode} dir="auto">{versions[mode]||'No description available.'}</p>
+    {pending?<small role="status">Translating with Sarvam…</small>:item.canTranslate?
+      <small>{mode==='original'?'Translate sends only the report text to Sarvam.':'Machine translation by Sarvam. Check the original before acting.'}</small>:
+      !available&&<small>Translation unavailable for this report.</small>}
+  </section>;
 }
 
 function ResidentCallback({complaint,send,busy}){
@@ -286,7 +322,7 @@ export default function Staff() {
         setNotice({error:true,text:typeof result === 'string' ? result : 'Unable to complete this action.'});
         return false;
       }
-      if (body.action==='evidence' || body.action==='report-photo' || body.action==='callback') return result;
+      if (body.action==='translate'||body.action==='evidence' || body.action==='report-photo' || body.action==='callback') return result;
       setDemo(useDemo); setData(result); if (message) setNotice({text:message});
       return true;
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }

@@ -1,4 +1,5 @@
-import { demoReport } from './demo-cases.mjs';
+import {eligibleDescription,translateDescription} from './translation.mjs';
+import { demoReport, demoTranslations } from './demo-cases.mjs';
 import {openMobile} from './callback-contact.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -17,6 +18,7 @@ const fields = { action: z.literal('request'), complaint, reason: note };
 const schema = z.union([
   z.strictObject({action:z.literal('simulate'), complaint, code:z.string().length(10), value:z.string().max(20), count:z.number().int().min(0).max(5)}),
   z.strictObject({ action: z.literal('load') }),
+  z.strictObject({action:z.literal('translate'),complaint,target:z.enum(['hi','en'])}),
   z.strictObject({ ...fields, kind: z.literal('transfer'), destination: z.enum(Object.keys(desks)) }),
   z.strictObject({ ...fields, kind: z.literal('funding'), amount: z.number().int().min(1).max(999999999) }),
   z.strictObject({ ...fields, kind: z.literal('task') }),
@@ -66,7 +68,8 @@ async function dashboard(tx, user) {
       attempts:data.follow?.count ?? data.attempts, linked:Boolean(data.contact || data.owner),
       location: restricted ? location : locationText || location,
       description: restricted ? 'Restricted allegation. Contact the district head for review.' : description,
-      ...(user.demo && !restricted ? demoReport(data) : {}),
+      ...(user.demo && !restricted ? {...demoReport(data),translations:demoTranslations(data)} : {}),
+      ...(!user.demo && eligibleDescription(data) ? {canTranslate:true} : {}),
       impact: restricted ? undefined : data.details?.impact,
       site: restricted ? undefined : data.details?.site,
       when: restricted ? undefined : when };
@@ -145,6 +148,24 @@ export async function staffAction(headers, body) {
   if (demo) user.demo = true;
   const input = schema.safeParse(body);
   if (!input.success) reject(400, 'Check the request fields. Notes must contain 5 to 600 characters.');
+  if(input.data.action==='translate'){
+    if(demo) reject(404,'Use the built-in demo translations.');
+    const {complaint,target}=input.data;
+    // Recheck access after the network call in case the case was transferred.
+    // Do not hold a database connection or transaction while waiting for Sarvam.
+    async function authorizedReport(){
+      const {rows:[row]}=await store.query(`SELECT c.data FROM pramaan_complaints c
+        LEFT JOIN pramaan_assignments a ON a.complaint=c.id
+        WHERE c.id=$1 AND ($2::boolean OR (c.data->>'desk'=$3 AND a.officer=$4))`,
+        [complaint,user.head,desks[user.desk]??null,user.id]);
+      if(!row||!eligibleDescription(row.data)) reject(404,'Translation unavailable for this complaint.');
+      return row.data;
+    }
+    const report=await authorizedReport();
+    const translation=await translateDescription(report,target);
+    if((await authorizedReport()).description!==report.description) reject(409,'The report changed. Refresh before translating.');
+    return {target,translation};
+  }
   return store.transaction(async tx => {
     if (demo) await openDemo(tx);
     if (input.data.action==='simulate') {

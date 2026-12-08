@@ -81,3 +81,16 @@ test('existing English demo rows localize on read without changing case data or 
   assert.equal(current.status,previous.status);
   assert.equal(current.officer,previous.officer);
 });
+
+test('all demo descriptions have built-in Hindi and English versions without provider calls',async t=>{
+  t.mock.method(globalThis,'fetch',()=>assert.fail('offline demo must not use Sarvam'));
+  const data=await view();
+  for(const report of data.cases){
+    assert.match(report.translations.hi,/\p{Script=Devanagari}/u);
+    assert.match(report.translations.en,/[A-Za-z]/);
+    assert.ok(!report.canTranslate);
+  }
+  const sample=data.cases.find(c=>c.demoLanguage==='ur');
+  assert.deepEqual((await view(sample.officer)).cases.find(c=>c.id===sample.id).translations,sample.translations);
+  await assert.rejects(view(head,{action:'translate',complaint:sample.id,target:'en'}),{status:404});
+});
