@@ -3,6 +3,7 @@ import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
 import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { localClassification, signals, triage } from './triage.mjs';
 import { resolvePlace } from './kanpur.mjs';
 import { store } from './store.mjs';
@@ -125,18 +126,25 @@ function incident(text) {
   return matches.length === 1 ? matches[0].source : null;
 }
 
-function translatedRetry(record, description, location, input) {
+function immediateVoiceRetry(record, description, location, input) {
   const age = Date.now() - Date.parse(record.createdAt);
-  if (age < 0 || age > 15_000 || record.language === input.language ||
-      record.sensitive || record.priority === 'emergency' || input.placeId) return false;
-  const issue = incident(description);
-  if (!issue || issue !== incident(record.description)) return false;
-  const risk = signals([description, location, ...Object.values(input.details || {})].join('\n'));
+  if (age < 0 || age > 15_000 || record.sensitive || record.priority === 'emergency') return false;
+  const details = input.details || {};
+  const risk = signals([description, location, ...Object.values(details)].join('\n'));
   const category = localClassification(description);
+  if (!category || category !== localClassification(record.description) || risk.sensitive ||
+      risk.priority !== signals([record.description, record.locationText, ...Object.values(record.details || {})].join('\n')).priority) return false;
+
+  // A barge-in can discard Sarvam's first response even after commit.
+  // Use matching interview answers as the identity of a paraphrased report.
+  if (location === record.locationText && Object.keys(details).length >= 2 &&
+      isDeepStrictEqual(details, record.details) && (!input.placeId || resolvePlace(input.placeId)?.label === record.location))
+    return true;
+
+  if (input.placeId || record.language === input.language) return false;
+  const issue = incident(description);
   const site = voiceSite(location);
-  return !risk.sensitive && risk.priority === signals(record.description).priority &&
-    category && category === localClassification(record.description) &&
-    site && site === voiceSite(record.locationText);
+  return issue && issue === incident(record.description) && site && site === voiceSite(record.locationText);
 }
 
 export async function registerVoiceComplaint(interactionId, description, location, input, db = store) {
@@ -148,7 +156,7 @@ export async function registerVoiceComplaint(interactionId, description, locatio
     if (existing) {
       // Only replay the same confirmed submission. Never give a different report an old PIN.
       const exact = existing.data.description === description && existing.data.locationText === location;
-      if (!recentVoiceRecord(existing.data) || (!exact && !translatedRetry(existing.data, description, location, input)))
+      if (!recentVoiceRecord(existing.data) || (!exact && !immediateVoiceRetry(existing.data, description, location, input)))
         throw Object.assign(new Error('This call already filed another report.'), {status:409});
       return existing.reference;
     }

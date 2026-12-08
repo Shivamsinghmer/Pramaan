@@ -100,3 +100,18 @@ test('an interrupted Hindi filing retried in English recovers the original commi
   await assert.rejects(sarvamComplaintResponse('file',translated),{status:409});
   assert.deepEqual(await sarvamComplaintResponse('file',original),first);
 });
+
+test('a paraphrased Hindi retry with the same interview answers recovers only that call’s receipt', async () => {
+  const details = { sanitationAsset:'सड़क पर कूड़ा', sanitationImpact:'रास्ता बंद', when:'दो दिन से' };
+  const first = { interactionId:'call-paraphrase', confirmed:true, language:'hi',
+    description:'कूड़े से रास्ता बंद हो गया है।', locationText:'कोयला नगर, हनुमान मंदिर के पास',
+    detailsJson:JSON.stringify(details) };
+  const retry = {...first,description:'कूड़े की वजह से रास्ता बंद हो गया है।'};
+  const receipt = await sarvamComplaintResponse('file',first);
+  assert.equal(receipt.status,200);
+  assert.deepEqual(await sarvamComplaintResponse('file',retry),receipt);
+  for (const change of [
+    {detailsJson:JSON.stringify({...details,when:'एक महीने से'})},
+    {locationText:'बर्रा'}, {description:'बिजली बंद है।'}, {detailsJson:'{}'},
+  ]) await assert.rejects(sarvamComplaintResponse('file',{...retry,...change}),{status:409});
+});
