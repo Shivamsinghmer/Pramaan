@@ -116,8 +116,11 @@ export function advance(data,now) {
   const f=data.follow;
   if (f.count>=5) {
     data.attempts=f.count;
-    data.status='Not confirmed';
-    data.alert='No reply after five reminders';
+    // The resident already said no. Missing details cannot undo that answer.
+    if (f.phase!=='reason') {
+      data.status='Not confirmed';
+      data.alert='No reply after five reminders';
+    }
     data.updatedAt=new Date(now).toISOString();
     delete data.follow;
   } else {
@@ -131,7 +134,8 @@ export function advance(data,now) {
 export async function runFollowups(send,now=Date.now(),limit=100,only=null) {
   const totals={sent:0,expired:0,failed:0};
   const {rows}=await store.query(`SELECT id FROM pramaan_complaints WHERE data ? 'follow'
-    AND (data->'follow'->>'next')::bigint <= $1 AND (data ? 'contact' OR data ? 'owner')
+    AND (data->'follow'->>'next')::bigint <= $1 AND
+      (data->>'contact' IS NOT NULL OR (data ? 'owner' AND (data->'follow'->>'count')::int >= 5))
     AND ($3::text IS NULL OR id=$3)
     ORDER BY (data->'follow'->>'next')::bigint LIMIT $2`,[now,limit,only]);
   const stop=Date.now()+20000;
@@ -142,8 +146,21 @@ export async function runFollowups(send,now=Date.now(),limit=100,only=null) {
         const {rows:[row]}=await tx.query('SELECT data FROM pramaan_complaints WHERE id=$1 FOR UPDATE SKIP LOCKED',[id]);
         const data=row?.data;
         if (!data?.follow || data.follow.next>now) return;
+        // Only webInbox can present a web reminder. Recheck after acquiring the lock.
+        if (!data.contact && data.follow.count<5) return;
         advance(data,now);
-        if(data.follow && data.contact) await send(data.contact,telegramPrompt(data));
+        if(data.follow && data.contact) {
+          const prompt=telegramPrompt(data);
+          await send(data.contact,prompt);
+          // One reminder per case. A failed optional copy must never resend the primary.
+          if (data.copyContact && data.copyContact!==data.contact) {
+            try {
+              const note=data.hindi?'जवाब मूल चैट से दें।':'Reply in the original chat.';
+              await send(data.copyContact,{text:prompt.text+'\n'+note});
+              delete data.copyFailed;
+            } catch { data.copyFailed=true; }
+          }
+        }
         await save(tx,data);
         return data.follow?'sent':'expired';
       });

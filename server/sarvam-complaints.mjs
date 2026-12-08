@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { registerVoiceComplaint, voiceComplaintPin, voiceComplaintUpdate, voiceDigits } from './complaints.mjs';
+import { checkVoiceReceipt, registerVoiceComplaint, voiceComplaintPin, voiceComplaintUpdate, voiceDigits } from './complaints.mjs';
 import { getPlace, searchPlaces } from './kanpur.mjs';
 import { containsPrivateDetails } from './telegram-flow.mjs';
 import { signals, triage } from './triage.mjs';
@@ -77,7 +77,7 @@ export async function sarvamComplaintResponse(action, body) {
     const query = lookup.safeParse(body);
     if (!query.success) return { status: 400, data: { error: 'Enter the eight-digit reference and tracking PIN.' } };
     const { reference, pin, language } = query.data;
-    const ticket = await voiceComplaintUpdate(reference, pin);
+    const ticket = await checkVoiceReceipt(reference, pin);
     if (!ticket) return { status: 200, data: { update: 'The reference and PIN could not be verified. Ask the caller to check both numbers.', lastUpdatedAt: '' } };
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
     return { status: 200, data: {

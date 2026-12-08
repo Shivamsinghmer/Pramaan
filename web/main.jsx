@@ -33,25 +33,36 @@ const shortcuts = [
   { action: 'help', label: 'What can I report?', icon: ChatQuestion },
 ];
 
-function TelegramReceipt({ session, reference }) {
+function TelegramReceipt({ session, reference, telegramLinked, copyLinked }) {
+  const [copy,setCopy]=useState(copyLinked);
+  const [copyLink,setCopyLink]=useState(false);
+  const [notice,setNotice]=useState('');
   const [link, setLink] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  async function prepareLink() {
+  async function prepareLink(mode='primary') {
+    setNotice('');
     setPending(true);
     setError('');
     try {
       const response = await fetch('/api/telegram/receipt-link', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session, reference }), signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ session, reference, mode }), signal: AbortSignal.timeout(15_000),
       });
       if (response.status === 403) {
         setError('Check your tracking number and PIN again to get a Telegram receipt.');
         return;
       }
       if (!response.ok) throw new Error();
-      const { url } = await response.json();
+      const { url,removed } = await response.json();
+      if (removed) {
+        setCopy(false);
+        setLink('');
+        setNotice('Second chat removed. Your original chat is still linked.');
+        return;
+      }
+      setCopyLink(mode==='copy');
       setLink(url);
     } catch {
       setError('The Telegram link didn’t load. Try again.');
@@ -63,8 +74,15 @@ function TelegramReceipt({ session, reference }) {
   return <div className="ticket-actions">
     {link ? <>
       <a href={link} target="_blank" rel="noreferrer" className="secondary">Open Telegram <ExternalLink size={14} /></a>
-      <p>Tap Start in the bot chat to receive your receipt and follow-ups.</p>
-    </> : <button type="button" disabled={pending} onClick={prepareLink}>{pending ? 'Preparing link…' : 'Get Telegram receipt'}</button>}
+      <p>{copyLink?'Switch to your second Telegram account, then tap Start. Keep this link private.':'Tap Start in the bot chat to receive your receipt and follow-ups.'}</p>
+    </> : <button type="button" disabled={pending} onClick={()=>prepareLink()}>{pending ? 'Preparing link…' : 'Get Telegram receipt'}</button>}
+    {telegramLinked && <div className="mt-2">
+      <p>{copy?'A second Telegram chat also gets updates.':'A second Telegram account can receive the complaint number and reminders. Only your original chat or web inbox can answer.'}</p>
+      {copy || (copyLink && link)
+        ? <button type="button" disabled={pending} onClick={()=>prepareLink('remove')}>{copy?'Remove second chat':'Cancel second chat link'}</button>
+        : <button type="button" disabled={pending} onClick={()=>prepareLink('copy')}>Add a second Telegram chat</button>}
+    </div>}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="status">{error}</p>}
   </div>;
 }
@@ -87,7 +105,7 @@ function Ticket({ ticket, receiptSession, session }) {
     <span className="ticket-status" data-status={ticket.status}>{ticket.status === 'Resolved' && <Check size={15} />}{ticket.status}</span>
     <StatusTracker status={ticket.status}/>
     <PriorityRequest ticket={ticket} session={session}/>
-    {receiptSession && <TelegramReceipt session={receiptSession} reference={ticket.id} />}
+    {receiptSession && <TelegramReceipt session={receiptSession} reference={ticket.id} telegramLinked={ticket.telegramLinked} copyLinked={ticket.copyLinked} />}
   </div>;
 }
 

@@ -203,7 +203,7 @@ export async function voiceComplaintUpdate(reference, pin, db = store) {
   return row ? publicRecord(row.data) : null;
 }
 
-async function checkVoiceReceipt(db, reference, pin) {
+export async function checkVoiceReceipt(reference, pin, db = store) {
   if (!process.env.PRAMAAN_TRACKING_PIN_KEY) return null;
   const now = Date.now();
   const { rows } = await db.query(`INSERT INTO pramaan_voice_lookup_limits AS limit_row
@@ -240,7 +240,7 @@ async function nextTurn(db, state, raw, action, voicePin) {
   const prompts=webCopy(state.language||languageOf(message),english);
   if (voicePin) {
     if (!state.voiceReference) return { state, reply: { text: prompts.track } };
-    const ticket = await checkVoiceReceipt(db, state.voiceReference, voicePin);
+    const ticket = await checkVoiceReceipt(state.voiceReference, voicePin, db);
     return ticket
       ? {
         state: { ...stopWebLookup(state), telegramReceipt: { reference: ticket.id, expiresAt: Date.now() + 10 * 60_000 } },
@@ -390,6 +390,8 @@ export async function sendTurn(session, requestId, message, action, input) {
       if (row) {
         row.data.owner=webOwner(session);
         row.data.voiceRef=turn.reply.ticket.id;
+        turn.reply.ticket.telegramLinked=Boolean(row.data.contact);
+        turn.reply.ticket.copyLinked=Boolean(row.data.copyContact);
         if (!row.data.follow && !row.data.feedback && !['Resolved','Not confirmed'].includes(row.data.status))
           schedule(row.data,Date.parse(estimate(row.data)) || now);
         await save(tx,row.data);

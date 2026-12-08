@@ -88,6 +88,7 @@ async function dashboard(tx, user) {
       ...(user.demo && user.head && data.follow ? {simulation:question(data)} : {}),
       dueAt:estimate(data),alert:data.alert || (!officer && status!=='Resolved' ? 'No active officer at this desk' : null),feedback:data.feedback,feedbackAt:data.feedbackAt,
       attempts:data.follow?.count ?? data.attempts, linked:Boolean(data.contact || data.owner),
+      ...(!user.demo && data.contact ? {telegram:true,copyFailed:Boolean(data.copyFailed)} : {}),
       location: restricted ? location : locationText || location,
       description: restricted ? 'Restricted allegation. Contact the district head for review.' : description,
       ...(user.demo && !restricted ? {...demoReport(data),translations:demoTranslations(data)} : {}),
@@ -125,6 +126,11 @@ async function change(tx, user, input) {
     await tx.query(`INSERT INTO pramaan_requests(id,complaint,kind,source,author,reason,destination,amount,proposed)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [id,complaint,kind,data.desk,user.id,reason,desks[destination] ?? null,amount ?? null,input.proposed ?? null]);
+    if (kind==='status') {
+      // Snapshot feedback while holding the complaint lock. App and DB clocks can differ.
+      data.statusReview={id,feedbackAt:data.feedbackAt ?? null};
+      await tx.query('UPDATE pramaan_complaints SET data=$2 WHERE id=$1',[complaint,JSON.stringify(data)]);
+    }
     if (input.photo) {
       let photo;
       try {
@@ -140,6 +146,12 @@ async function change(tx, user, input) {
     const request = pending.find(r => r.id === input.id);
     if (!request) reject(409, 'Request is no longer pending. Refresh the queue.');
     if (request.author === user.id) reject(403, 'You cannot review your own request.');
+    if (request.kind==='status' && input.state==='approved' && data.feedbackAt) {
+      const stale=data.statusReview?.id===request.id
+        ? data.statusReview.feedbackAt!==data.feedbackAt
+        : Date.parse(data.feedbackAt)>=new Date(request.created).getTime();
+      if (stale) reject(409,'The resident replied after this request. Reject it and ask for an updated report.');
+    }
     const moving = request.kind === 'transfer' && input.state === 'approved';
     if (moving && request.source !== data.desk) reject(409, 'The case has moved.');
     const completion=request.proposed==='Awaiting confirmation' && input.state==='approved';

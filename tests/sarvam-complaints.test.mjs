@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -114,4 +114,72 @@ test('a paraphrased Hindi retry with the same interview answers recovers only th
     {detailsJson:JSON.stringify({...details,when:'एक महीने से'})},
     {locationText:'बर्रा'}, {description:'बिजली बंद है।'}, {detailsJson:'{}'},
   ]) await assert.rejects(sarvamComplaintResponse('file',{...retry,...change}),{status:409});
+});
+
+test('a fresh voice receipt link cannot redirect an existing private Telegram destination',async()=>{
+  const {sendTurn}=await import('../server/complaints.mjs');
+  const {issueTelegramReceipt,redeemTelegramReceipt}=await import('../server/telegram-receipts.mjs');
+  const {data:{reference,pin}}=await sarvamComplaintResponse('file',{...draft,confirmed:true,interactionId:'link-safety'});
+  const session='web:'+randomUUID();
+  await sendTurn(session,randomUUID(),'','track');
+  await sendTurn(session,randomUUID(),reference,'');
+  await sendTurn(session,randomUUID(),'','',{voicePin:pin});
+  const link=async(chat)=>redeemTelegramReceipt(chat,randomUUID(),(await issueTelegramReceipt(session,reference)).slice(8),false);
+  assert.equal((await link('telegram:555')).webTracking,true);
+  assert.equal((await link('telegram:666')).webTracking,undefined);
+  assert.equal((await link('telegram:555')).webTracking,true);
+  const {rows:[r]}=await store.query(`SELECT data->>'contact' AS chat FROM pramaan_complaints c
+    JOIN pramaan_voice_receipts v ON v.complaint_id=c.id WHERE v.reference=$1`,[reference]);
+  assert.equal(r.chat,'telegram:555');
+});
+test('phone and web status checks share a PIN attempt limit without blocking filing retries',async()=>{
+  const request={...draft,confirmed:true,interactionId:'shared-limit'};
+  const receipt=await sarvamComplaintResponse('file',request);
+  const {reference,pin}=receipt.data;
+  const wrong=pin==='11111111'?'22222222':'11111111';
+  for(let i=0;i<5;i++) await sarvamComplaintResponse('status',{reference,pin:wrong});
+  assert.equal((await sarvamComplaintResponse('status',{reference,pin})).data.lastUpdatedAt,'');
+  assert.deepEqual(await sarvamComplaintResponse('file',request),receipt);
+  await store.query('UPDATE pramaan_voice_lookup_limits SET resets_at=0 WHERE reference=$1',[reference]);
+  assert.ok((await sarvamComplaintResponse('status',{reference,pin})).data.lastUpdatedAt);
+});
+
+test('optional Telegram copies are read-only, revocable and never double count a reminder',async()=>{
+  const {sendTurn}=await import('../server/complaints.mjs');
+  const {issueTelegramReceipt,redeemTelegramReceipt}=await import('../server/telegram-receipts.mjs');
+  const {runFollowups,telegramFeedback,day}=await import('../server/followups.mjs');
+  const {data:{reference,pin}}=await sarvamComplaintResponse('file',{...draft,confirmed:true,interactionId:'extra-channel'});
+  const session='web:'+randomUUID();
+  const issue=mode=>issueTelegramReceipt(session,reference,mode);
+  const redeem=(token,chat)=>redeemTelegramReceipt(chat,randomUUID(),token.slice(8),false);
+  assert.equal(await issue('copy'),null);
+  await sendTurn(session,randomUUID(),'','track');
+  await sendTurn(session,randomUUID(),reference,'');
+  await sendTurn(session,randomUUID(),'','',{voicePin:pin});
+  assert.equal(await issue('copy'),null);
+  const original='telegram:8801',extra='telegram:8802';
+  await redeem(await issue('primary'),original);
+  const cancelled=await issue('copy');
+  await issue('remove');
+  assert.ok(!(await redeem(cancelled,extra)).text.includes(reference));
+  assert.ok(!(await redeem(await issue('copy'),original)).text.includes(reference));
+  const token=await issue('copy');
+  assert.ok((await redeem(token,extra)).text.includes(reference));
+  assert.ok(!(await redeem(token,'telegram:8803')).text.includes(reference));
+  assert.equal(await issue('copy'),null);
+  const {rows:[r]}=await store.query('SELECT complaint_id FROM pramaan_voice_receipts WHERE reference=$1',[reference]);
+  const due=Date.now()+100*day;
+  const sent=[];
+  const send=(chat,prompt)=>sent.push({chat,prompt});
+  const run=(i,deliver=send)=>runFollowups(deliver,due+i*day,1,r.complaint_id);
+  assert.equal((await run(0)).sent,1);
+  assert.deepEqual(sent.map(s=>s.chat),[original,extra]);
+  assert.equal(sent[1].prompt.choices,undefined);
+  assert.match((await telegramFeedback(extra,sent[0].prompt.choices[0])).text,/no longer active/);
+  assert.equal((await run(1,(chat,q)=>{if(chat===extra) throw Error('blocked');send(chat,q);})).sent,1);
+  assert.equal((await run(1)).sent,0);
+  assert.deepEqual(await issue('remove'),{removed:true});
+  await run(2);
+  assert.deepEqual(sent.map(s=>s.chat),[original,extra,original,original]);
+  assert.match(sent.at(-1).prompt.text,/3\/5/);
 });

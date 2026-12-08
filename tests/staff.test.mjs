@@ -340,3 +340,33 @@ test('Bhojpuri web intake keeps its language through linked Telegram verificatio
   assert.equal((await webInbox([session])).questions.length,0);
   assert.equal((await runFollowups(async()=>{},Date.now()+day,1,id)).sent,0);
 });
+
+test('cron cannot spend web reminders before a resident opens the inbox', async()=>{
+  const {session,complaint,due}=await newWeb();
+  for(let i=0;i<7;i++){
+    assert.deepEqual(await runFollowups(()=>assert.fail('web-only'),due+i*day,1,complaint),
+      {sent:0,failed:0,expired:0});
+  }
+  assert.equal((await webInbox([session],null,null,due+7*day)).questions[0].count,1);
+});
+test('silence after an explicit dispute cannot erase the objection',async()=>{
+  const {session,complaint}=await newWeb();
+  await complete(complaint);
+  const [q]=(await webInbox([session])).questions;
+  await webInbox([session],q.code,'no');
+  for(let i=1;i<=6;i++) await webInbox([session],null,null,Date.now()+i*day);
+  const item=(await visit('head')).cases.find(c=>c.id===complaint);
+  assert.equal(item.status,'Disputed');
+  assert.match(item.alert,/disputes/);
+  assert.equal(item.attempts,5);
+});
+test('a pending progress update cannot override a newer report of no visit',async()=>{
+  const {session,complaint,due}=await newWeb();
+  const id=await requestStatus(complaint,'Site visited');
+  const [q]=(await webInbox([session],null,null,due)).questions;
+  await webInbox([session],q.code,'absent',due+1);
+  const decision={action:'decide',id,complaint,state:'approved',decision:'Inspected the original request'};
+  await visit('head',decision,409);
+  assert.equal((await complaintUpdate(complaint)).status,'Disputed');
+  await visit('head',{...decision,state:'rejected'});
+});

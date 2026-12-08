@@ -201,12 +201,13 @@ export async function serveApi(request, {localPreview = false} = {}) {
       if (!telegramReceipts) throw fail(404, 'Telegram receipts are unavailable.');
       const site = request.headers.get('sec-fetch-site');
       if (site && site !== 'same-origin') throw fail(403, 'Open Pramaan to get your receipt.');
-      const { session, reference } = await getBody(request);
+      const { session, reference, mode='primary' } = await getBody(request);
       if (typeof session !== 'string' || !uuid.test(session) || typeof reference !== 'string' || !/^(?:PRM-[A-F0-9]{16}|\d{8})$/.test(reference)) {
         throw fail(400, 'Invalid complaint receipt request.');
       }
-      const payload = await issueTelegramReceipt('web:' + session, reference);
+      const payload = await issueTelegramReceipt('web:' + session, reference, mode);
       if (!payload) throw fail(403, 'Check your tracking number and PIN again to get a Telegram receipt.');
+      if (payload.removed) return json(200,payload);
       return json(200, { url: `${telegramLink}?start=${payload}` });
     }
     if (method === 'POST' && pathname.startsWith('/api/agent/')) {

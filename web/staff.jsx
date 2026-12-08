@@ -237,7 +237,7 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
           {item.impact && <p>Resident impact · {item.impact}</p>}
           {item.site && <p>Landmark · {item.site}</p>}
           {item.when && <p>Reported timing · {item.when}</p>}
-          <dl className="case-facts">{[['Status',item.status],['Assigned to',item.officer||'Unassigned'],['Department',item.desk],['Estimated completion',stamp(item.dueAt)],['Filed',stamp(item.createdAt)],['Follow-ups',(item.attempts||0)+'/5 · '+(user.demo?'Simulated':item.linked?'Resident linked':'No linked channel')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <dl className="case-facts">{[['Status',item.status],['Assigned to',item.officer||'Unassigned'],['Department',item.desk],['Estimated completion',stamp(item.dueAt)],['Filed',stamp(item.createdAt)],['Follow-ups',(item.attempts||0)+'/5 · '+(user.demo?'Simulated':item.copyFailed?'Second chat delivery failed':item.telegram?'Telegram linked':item.linked?'Web inbox':'No linked channel')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {item.alert && <p className="staff-notice error">{item.alert}</p>}
           {item.feedback && <p className="mt-3">Resident response · {item.feedback} · {stamp(item.feedbackAt)}</p>}
           {item.simulation && !waiting.length && <section className="simulation">
