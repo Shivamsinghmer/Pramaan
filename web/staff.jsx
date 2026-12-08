@@ -130,10 +130,10 @@ function Workload({loads,desks,openOfficer}) {
   </section>;
 }
 
-function Dashboard({ data, send, busy }) {
+function Dashboard({ data, send, busy, openDemo, initialCase }) {
   const { user, cases, requests, desks, loads } = data;
   const [tab, setTab] = useState(user.demo ? 'all' : 'queue');
-  const [selected, select] = useState('');
+  const [selected, select] = useState(initialCase);
   const [query, search] = useState('');
   const [priority, filter] = useState('');
   const pending = requests.filter(r => r.state === 'pending');
@@ -159,10 +159,14 @@ function Dashboard({ data, send, busy }) {
   const visible=rows.filter(c=>(!owner||c.officer===owner)&&(!funding||funds.some(f=>f.complaint===c.id))&&
     (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status,languageNames[c.demoLanguage]].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item = visible.find(c => c.id === selected) || visible[0];
-  const details=useRef(null);
+  const details=useRef(null),list=useRef(null);
   useLayoutEffect(()=>{
     if(details.current) details.current.scrollTop=0;
-  },[item?.id,tab]);
+    if (initialCase && item?.id===initialCase) {
+      const row=list.current?.querySelector('.case-row[aria-pressed=true]');
+      if (row) list.current.scrollTop+=row.getBoundingClientRect().top-list.current.getBoundingClientRect().top;
+    }
+  },[initialCase,item?.id,tab]);
   function navigate(key,options={}){
     setTab(key);select(options.id||'');search('');filter(options.priority||'');setOwner(options.owner||'');setFunding(!!options.funding);
   }
@@ -172,6 +176,12 @@ function Dashboard({ data, send, busy }) {
   }
   const history = item ? requests.filter(r => r.complaint === item.id).sort((a,b) => Number(b.state==='pending')-Number(a.state==='pending') || (funding ? Number(b.kind==='funding')-Number(a.kind==='funding') : 0)) : [];
   const waiting = history.filter(r => r.state === 'pending');
+  async function reviewRequest(body,message) {
+    const ok=await send(body,message);
+    // A decision removes the item from Approvals. Keep the reviewed case open.
+    if(ok && user.sampleAccess && body.action==='decide') navigate('all',{id:body.complaint});
+    return ok;
+  }
   const metrics=[
     ['Open cases',open.length,Inbox,'queue',{}],
     ['Emergencies',emergency.length,Bell,'queue',{priority:'emergency'}],
@@ -203,7 +213,7 @@ function Dashboard({ data, send, busy }) {
         {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>filter(e.target.value)}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
 
         {!visible.length&&<p className="empty-queue">No items in this view</p>}
-        <div className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
+        <div ref={list} className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
           <span className="staff-row"><b>{c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span></span>
           <span className="queue-address">{c.location || c.complaint}{c.demoLanguage&&<bdi className="report-language">{languageNames[c.demoLanguage].split(' · ')[1]}</bdi>}</span>
           {c.demoLanguage&&<span className="report-preview" lang={c.demoLanguage} dir="auto">{c.description}</span>}
@@ -216,6 +226,10 @@ function Dashboard({ data, send, busy }) {
         <div key={item.id} className="desk-reveal">
           <div className="detail-title"><h2>{item.category}</h2><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <div className="detail-meta"><span className="staff-location"><MapPin size={15}/>{item.location}</span><small>{item.id}</small></div>
+          {user.sampleAccess && item.switchKey && <button type="button" className="switch-desk" disabled={busy}
+            onClick={()=>openDemo(item.switchKey,item.id)}>
+            <ArrowRightLeft size={16}/>{user.head?'Open as assigned officer':'Open as district head'} <code>{item.switchKey}</code>
+          </button>}
           <CaseTracker item={item}/>
           <ReportText key={item.id+String(!!item.canTranslate)} {...{item,send,busy}}/>
           {item.hasCallback && <ResidentCallback key={item.id} complaint={item.id} send={send} busy={busy}/>}
@@ -241,7 +255,7 @@ function Dashboard({ data, send, busy }) {
             <RequestForm {...{item,desks,send,busy}} pending={waiting}/>
           </>}
           {!!history.length && <h3 className="history-title">Request history</h3>}
-          {history.map(r=><Request key={r.id} request={r} head={user.head} send={send} busy={busy} blocked={(r.kind==='transfer'||r.proposed==='Awaiting confirmation') && waiting.length>1}/>)}
+          {history.map(r=><Request key={r.id} request={r} head={user.head} send={reviewRequest} busy={busy} blocked={(r.kind==='transfer'||r.proposed==='Awaiting confirmation') && waiting.length>1}/>)}
         </div>}
       </section>
     </div>}
@@ -309,7 +323,7 @@ function DemoKeys({entries,selected,choose,busy}) {
   const matches=entries.filter(({label,key})=>(label+' '+key).toLowerCase().includes(filter.trim().toLowerCase()));
   return <aside className="demo-keys" aria-label="Demo access keys">
     <div className="key-directory-title"><h2>Demo access keys</h2><span>{entries.length}</span></div>
-    <p>Choose a desk, then select Open workspace.</p>
+    <p>Choose a key to fill the sign-in form.</p>
     <div className="desk-filter"><Search size={17}/><input type="search" aria-label="Find a demo desk" placeholder="Search desks or keys" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
     <div className="demo-key-list">
       {matches.map(({label,key})=><button type="button" key={key} disabled={busy} aria-pressed={selected===key} onClick={()=>choose(key)}>
@@ -332,16 +346,21 @@ export default function Staff() {
     }
     return sampleSession.current;
   }
+  const [initialCase,setInitialCase]=useState('');
   const [demo, setDemo] = useState(false);
   const [data,setData] = useState(null);
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState(null);
-  function logout() { setSelected(''); setVisible(false); key.current=''; setData(null); setNotice(null); }
-  async function send(body, message, useDemo = demo) {
+  function logout() { setInitialCase(''); setSelected(''); setVisible(false); key.current=''; setData(null); setNotice(null); }
+  function openDemo(alias,caseId='') {
+    if (!entries.some(entry=>entry.key===alias)) return;
+    return send({action:'load'},null,true,alias,caseId);
+  }
+  async function send(body, message, useDemo = demo, accessKey = key.current, caseId = '') {
     if (busy) return false;
     setBusy(true); setNotice(null);
     try {
-      const response = await fetch('/api/staff',{method:'POST',headers:{...(useDemo && /^DEMO-\d+$/i.test(key.current)?{'X-Pramaan-Demo-Session':sampleId()}:{}),'X-Pramaan-Workspace':useDemo?'demo':'live',Authorization:'Bearer '+key.current,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const response = await fetch('/api/staff',{method:'POST',headers:{...(useDemo && /^DEMO-\d+$/i.test(accessKey)?{'X-Pramaan-Demo-Session':sampleId()}:{}),'X-Pramaan-Workspace':useDemo?'demo':'live',Authorization:'Bearer '+accessKey,'Content-Type':'application/json'},body:JSON.stringify(body)});
       const result = await response.json();
       if (!response.ok) {
         if ([401,403,503].includes(response.status)) logout();
@@ -349,6 +368,13 @@ export default function Staff() {
         return false;
       }
       if (body.action==='translate'||body.action==='evidence' || body.action==='report-photo' || body.action==='callback') return result;
+      if (body.action==='load') {
+        key.current=accessKey;
+        const available=result.user.sampleAccess && result.cases.some(c=>c.id===caseId);
+        const fresh=result.user.sampleAccess && !result.user.head && result.cases.find(c=>
+          c.status==='Queued for review' && !result.requests.some(r=>r.complaint===c.id && r.state==='pending'));
+        setInitialCase(available ? caseId : fresh?.id || '');
+      }
       setDemo(useDemo); setData(result); if (message) setNotice({text:message});
       return true;
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }
@@ -378,7 +404,7 @@ export default function Staff() {
       {data ? <div className="staff-row">{!data.user.sampleAccess && <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button>}<button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">
       {data && notice && <div className={'staff-notice '+(notice.error?'error':'')} role="alert">{notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={16}/></button></div>}
-      {data ? <Dashboard key={String(demo)} {...{data,send,busy}}/> : <div className="access-panel">
+      {data ? <Dashboard key={String(demo)+data.user.id} {...{data,send,busy,initialCase,openDemo}}/> : <div className="access-panel">
         {entries.length ? <DemoKeys entries={entries} selected={selected} choose={chooseDesk} busy={busy}/> : <div className="district-print">
           <div className="district-title"><span><MapPin size={15}/> Uttar Pradesh</span>
             <strong>Kanpur Nagar</strong><span lang="hi">कानपुर नगर</span>
@@ -394,7 +420,20 @@ export default function Staff() {
           send({action:'load'});
         }}>
           <h1>Officer sign in</h1>
-          <p>Use your staff key to access your case queue or district approvals.</p>
+          {entries.length ? <div className="demo-launch">
+            <p>Try both roles on the same sample case.</p>
+            <div className="demo-roles">
+              {[entries.find(e=>e.label.startsWith('Urban drinking water')),entries.find(e=>e.label==='District head')].map((entry,i)=>{
+                if(!entry)return null;
+                const alias=entry.key;
+                const Icon=i===0?Inbox:ShieldCheck;
+                return <button type="button" key={alias} disabled={busy} onClick={()=>openDemo(alias)}>
+                  <Icon size={19}/><span>{i===0?'Water officer':'District head'}<code>{alias}</code></span><ArrowRight size={16}/>
+                </button>;
+              })}
+            </div>
+            <small>Open a demo directly above, or use a staff key below.</small>
+          </div> : <p>Use your staff key to access your case queue or district approvals.</p>}
           <fieldset>
             <legend>Workspace</legend>
             <ToggleButtonGroup className="workspace-switch" data-demo={demo} aria-label="Workspace"

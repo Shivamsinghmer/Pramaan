@@ -57,7 +57,11 @@ test('demo cases persist, stay out of live queues and use normal role boundaries
   const reply=value=>({action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,value});
   await assert.rejects(view(head,reply('remind'),false),{status:403});
   await assert.rejects(view(pending.author,reply('remind')),{status:403});
-  for(let i=0;i<6;i++) item=get(await view(head,reply('remind')));
+  assert.equal(item.simulation.count,1);
+  for(let i=1;i<5;i++) item=get(await view(head,reply('remind')));
+  assert.equal(item.status,'Awaiting confirmation');
+  assert.equal(item.simulation.count,5);
+  item=get(await view(head,reply('remind')));
   assert.equal(item.status,'Not confirmed');
   assert.equal(item.attempts,5);
   assert.equal((await view()).requests.length,first.requests.length);

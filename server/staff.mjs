@@ -9,7 +9,7 @@ import { question } from './followups.mjs';
 import { store } from './store.mjs';
 import { desks } from './kanpur.mjs';
 import { signals } from './triage.mjs';
-import { estimate, schedule } from './followups.mjs';
+import { advance, estimate, schedule } from './followups.mjs';
 import sharp from 'sharp';
 import { allocate, orderCases, priorityOf, ranks } from './assignment.mjs';
 
@@ -71,6 +71,7 @@ function authenticate(headers, localPreview) {
 async function dashboard(tx, user) {
   const label = desks[user.desk] ?? null;
   const loads=await allocate(tx, user.judge ? judgeRoster : undefined);
+  const samples=user.sampleAccess ? demoDirectory(true) : [];
   const { rows } = await tx.query(`SELECT c.id,c.data,a.officer FROM pramaan_complaints c
     LEFT JOIN pramaan_assignments a ON a.complaint=c.id
     WHERE $1::text IS NULL OR (data->>'desk'=$1 AND a.officer=$2)`, [label,user.id]);
@@ -79,7 +80,9 @@ async function dashboard(tx, user) {
     const signal = signals(description || '');
     const restricted = (signal.sensitive || data.sensitive) && !user.head;
     const priority=priorityOf(data);
+    const otherDesk=samples.find(entry=>user.head ? entry.id===officer : entry.desk==='head');
     return { id, category, status, createdAt, desk, priority, officer,
+      ...(otherDesk ? {switchKey:otherDesk.key} : {}),
       ...(data.callback && !restricted && !user.demo ? {hasCallback:true} : {}),
       ...(data.hasPhoto && !restricted ? {hasPhoto:true} : {}),
       ...(user.demo && user.head && data.follow ? {simulation:question(data)} : {}),
@@ -153,7 +156,12 @@ async function change(tx, user, input) {
     } else if (request.kind==='status' && input.state==='approved') {
       data.status=request.proposed;
       delete data.alert;
-      if (completion) schedule(data,Date.now(),'verify');
+      if (completion) {
+        const now=Date.now();
+        schedule(data,now,'verify');
+        // A demo has no delivery worker. Show the first simulated prompt now.
+        if (user.demo) advance(data,now);
+      }
       else if (!data.follow || data.follow.phase==='reason') schedule(data,Math.max(Date.now(),Date.parse(estimate(data)) || 0));
     } else return;
   }

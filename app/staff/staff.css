@@ -299,3 +299,16 @@
   .demo-key-list {height:208px}
   .desk-filter input {font-size:16px}
 }
+
+.staff-login .demo-launch p {margin:8px 0 14px}
+.demo-roles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.staff .demo-roles button,.staff .switch-desk {border:1px solid var(--line);background:var(--surface);border-radius:11px;text-align:left;padding:13px;justify-content:flex-start;gap:10px}
+.demo-roles button span {display:grid;gap:3px;font-size:13px}
+.demo-roles button svg:first-child,.demo-roles code,.switch-desk code {color:var(--deep)}
+.demo-roles button svg:last-child,.switch-desk code {margin-left:auto}
+.demo-roles code,.switch-desk code {font:550 12px var(--font-mono)}
+.demo-launch small {margin:11px 0 22px}
+.staff .switch-desk {width:100%;background:var(--horizon);font-size:13px;padding:10px 12px;margin:14px 0}
+.staff .demo-roles button:hover,.staff .switch-desk:hover {border-color:var(--deep);background:var(--tint)}
+@media(max-width:940px){.demo-roles button svg:last-child{display:none}.staff .demo-roles button{gap:7px;padding:10px}}
+@media(max-width:390px){.demo-roles button svg:first-child{display:none}.staff .demo-roles button{justify-content:center}}

@@ -1,5 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,6 +40,67 @@ test('public sample credentials cannot access real cases or impersonate real sta
   }
   const evidence=head.requests.find(r=>r.proposed==='Awaiting confirmation');
   assert.ok((await (await call('DEMO-01',first,{action:'evidence',id:evidence.id})).json()).photo);
+});
+
+test('a judge can approve a visit, inspect the uploaded image and simulate all resident outcomes',async()=>{
+  const image=await sharp({create:{width:228,height:159,channels:3,background:'#167eab'}}).png().toBuffer();
+  const photo=image.toString('base64');
+  for (const outcome of ['fixed','disputed','unanswered']) {
+    const session=randomUUID();
+    async function act(key,body={action:'load'}) {
+      const res=await call(key,session,body);
+      assert.equal(res.status,200);
+      return res.json();
+    }
+    const officer='DEMO-03';
+    const start=(await act(officer)).cases.find(c=>c.status==='Queued for review');
+    const complaint=start.id,head=start.switchKey;
+    assert.equal(head,'DEMO-01');
+    const get=data=>data.cases.find(c=>c.id===complaint);
+    async function approve(proposed) {
+      const complete=proposed==='Awaiting confirmation';
+      await act(officer,{action:'request',complaint,kind:'status',proposed,reason:'Fictional inspection update',...(complete?{photo}:{})});
+      const loaded=await act(head);
+      assert.equal(get(loaded).switchKey,officer);
+      const {id}=loaded.requests.find(r=>r.complaint===complaint && r.proposed===proposed && r.state==='pending');
+      if(complete) {
+        const evidence=await act(head,{action:'evidence',id});
+        const meta=await sharp(Buffer.from(evidence.photo,'base64')).metadata();
+        assert.deepEqual([meta.width,meta.height],[228,159]);
+        assert.equal((await call('DEMO-05',session,{action:'evidence',id})).status,404);
+      }
+      return get(await act(head,{action:'decide',id,complaint,state:'approved',decision:'Verified test update'}));
+    }
+    assert.equal((await approve('Site visited')).status,'Site visited');
+    const noPhoto={action:'request',complaint,kind:'status',proposed:'Awaiting confirmation',reason:'Missing evidence'};
+    assert.equal((await call(officer,session,noPhoto)).status,400);
+    let item=await approve('Awaiting confirmation');
+    assert.equal(item.status,'Awaiting confirmation');
+    assert.equal(item.simulation.count,1);
+    const reply=async value=>{
+      const {code,count}=item.simulation;
+      item=get(await act(head,{action:'simulate',complaint,value,code,count}));
+    };
+    if(outcome==='fixed') {
+      await reply('fixed');
+      assert.equal(item.status,'Resolved');
+    } else if(outcome==='disputed') {
+      await reply('no');
+      assert.equal(item.simulation.phase,'reason');
+      await reply('absent');
+      assert.equal(item.status,'Disputed');
+      assert.equal(item.feedback,'No officer visited');
+      assert.ok(item.alert);
+    } else {
+      for(let i=1;i<5;i++) await reply('remind');
+      assert.equal(item.simulation.count,5);
+      await reply('remind');
+      assert.equal(item.status,'Not confirmed');
+      assert.equal(item.attempts,5);
+    }
+    assert.equal(get(await act(officer)).status,item.status);
+    assert.equal(item.simulation,undefined);
+  }
 });
 
 test('officer and head share only the same browser session and cannot change live rows',async()=>{
