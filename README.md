@@ -51,6 +51,8 @@ On a hosted backend, leave `PRAMAAN_SARVAM_CALLBACK_PORT` unset to serve the cal
 
 For [PramaanBBot](https://t.me/PramaanBBot), set `TELEGRAM_BOT_USERNAME=PramaanBBot` and store its BotFather token in `TELEGRAM_BOT_TOKEN` inside `.env`. Start the backend with `npm start`. Its default polling mode works from a local machine with outbound access to Telegram and requires one backend process per bot token. Open the bot, choose **Start**, and use `/report`, `/track`, or `/cancel` in a private chat. [Telegram long polling](https://core.telegram.org/bots/api#getupdates).
 
+For a voice complaint, select **Track complaint** on the website and enter the tracking number and PIN. After Pramaan verifies both, choose **Get Telegram receipt**, open Telegram and tap **Start**. Pramaan sends the tracking number and status page to that private chat. The web verification and single-use link are valid for ten minutes. The recipient enters the PIN only on the status page. [Telegram bot links](https://core.telegram.org/bots/features#deep-linking)
+
 Choose Hindi or English to continue. Pramaan asks for the issue, locality, and approximate timing, then shows a draft for review. Selecting **Submit complaint** saves the report and returns its tracking reference. Use `/track PRM-DEMO` to see a sample status.
 
 To enable Telegram voice notes, set `SARVAM_STT_API_KEY` to a Sarvam API model key and restart the backend. Send a Hindi or English recording of up to 30 seconds and 4 MB. Pramaan sends the audio to Sarvam for transcription and uses the text in the current conversation. Confirm a complaint with the **Submit complaint** button or a typed reply. [Sarvam Speech-to-Text](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api).

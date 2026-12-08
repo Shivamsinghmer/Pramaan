@@ -3,7 +3,8 @@ import { complaintUpdate, registerComplaint, sendTurn, voiceDigits } from './com
 import { createVoiceSession, voiceAgent } from './sarvam.mjs';
 import { sarvamComplaintResponse } from './sarvam-complaints.mjs';
 import { speechToTextConfigured } from './sarvam-stt.mjs';
-import { telegramLink, telegramMode, telegramResponse } from './telegram.mjs';
+import { telegramLink, telegramMode, telegramReceipts, telegramResponse } from './telegram.mjs';
+import { issueTelegramReceipt } from './telegram-receipts.mjs';
 
 const env = process.env;
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -99,6 +100,7 @@ export async function serveApi(request) {
       whatsapp: /^\d{8,15}$/.test(env.WHATSAPP_NUMBER || '') ? 'https://wa.me/' + env.WHATSAPP_NUMBER : null,
       voiceAgent, voice: embedUrl(env.SARVAM_VOICE_EMBED_URL), chat: embedUrl(env.SARVAM_CHAT_EMBED_URL),
       telegramVoiceNotes: Boolean(telegramLink && speechToTextConfigured),
+      telegramReceipts,
     });
     if (method === 'GET' && pathname.startsWith('/api/sarvam/')) {
       const { status, data } = await createVoiceSession(url, Object.fromEntries(request.headers));
@@ -116,6 +118,18 @@ export async function serveApi(request) {
       return json(200, await sendTurn('web:' + session, requestId, message, action, { voicePin }));
     }
     if (method === 'POST' && pathname === '/api/telegram') return await telegramReply(request);
+    if (method === 'POST' && pathname === '/api/telegram/receipt-link') {
+      if (!telegramReceipts) throw fail(404, 'Telegram receipts are unavailable.');
+      const site = request.headers.get('sec-fetch-site');
+      if (site && site !== 'same-origin') throw fail(403, 'Open Pramaan to get your receipt.');
+      const { session, reference } = await getBody(request);
+      if (typeof session !== 'string' || !uuid.test(session) || typeof reference !== 'string' || !voiceDigits.test(reference)) {
+        throw fail(400, 'Invalid complaint receipt request.');
+      }
+      const payload = await issueTelegramReceipt('web:' + session, reference);
+      if (!payload) throw fail(403, 'Check your tracking number and PIN again to get a Telegram receipt.');
+      return json(200, { url: `${telegramLink}?start=${payload}` });
+    }
     if (method === 'POST' && pathname.startsWith('/api/agent/')) {
       const token = env.PRAMAAN_AGENT_TOKEN;
       if (!token || !matchesSecret(request.headers.get('authorization'), 'Bearer ' + token)) throw fail(401, 'Unauthorized.');

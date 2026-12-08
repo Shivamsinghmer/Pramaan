@@ -41,6 +41,7 @@ Object.assign(process.env, {
   TELEGRAM_BOT_USERNAME: 'PramaanEvalBot',
   TELEGRAM_BOT_TOKEN: '123456789:synthetic_telegram_token',
   TELEGRAM_WEBHOOK_SECRET: webhook,
+  VERCEL_PROJECT_PRODUCTION_URL: 'pramaan.example',
   SARVAM_STT_API_KEY: 'synthetic-stt-key',
   SARVAM_API_KEY: 'synthetic-runtime-key',
   SARVAM_ORG_ID: 'eval-org',

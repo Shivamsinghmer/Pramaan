@@ -51,6 +51,10 @@ async function initializeSchema(tx) {
     reference text PRIMARY KEY REFERENCES pramaan_voice_receipts(reference),
     resets_at bigint NOT NULL, attempts integer NOT NULL
   )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_telegram_receipt_links (
+    session_id text PRIMARY KEY, token_hash text UNIQUE NOT NULL,
+    reference text NOT NULL REFERENCES pramaan_voice_receipts(reference), expires_at bigint NOT NULL
+  )`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_sessions (
     id text PRIMARY KEY, data jsonb NOT NULL, touched bigint NOT NULL
   )`);

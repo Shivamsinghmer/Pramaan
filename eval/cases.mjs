@@ -42,7 +42,7 @@ function wrongPin(pin) {
 
 function recordsExposePin(records, pin, reference) {
   return records.some(({ data }) => JSON.stringify(data, (key, value) =>
-    (key === 'id' || key === 'voiceReference') && value === reference ? undefined : value).includes(pin));
+    (key === 'id' || key === 'voiceReference' || key === 'reference') && value === reference ? undefined : value).includes(pin));
 }
 
 export const cases = [
@@ -257,6 +257,74 @@ export const cases = [
       assert.ok(!(await fixture.replies()).some(({ data }) => JSON.stringify(data).includes(pin)));
       assert.equal((await fixture.complaints()).length, 1);
       return { privateWebHandoff: true, echoedPin: false, additionalFilings: 0 };
+    },
+  },
+  {
+    id: 'telegram-voice-receipt-delivery',
+    title: 'A caller can claim a protected Telegram receipt after verifying the voice PIN on web',
+    async run(fixture) {
+      const { reference, pin } = await voiceReceipt(fixture);
+      const session = randomUUID();
+      const web = fixture.web(session);
+      const createLink = (request = { session, reference }, headers) => fixture.call('/api/telegram/receipt-link', request, headers);
+      assert.equal((await createLink()).status, 403);
+      await web({ action: 'track' });
+      await web(reference);
+      assert.equal((await web({ voicePin: wrongPin(pin) })).telegramReceipt, undefined);
+      assert.equal((await createLink()).status, 403);
+      assert.equal((await web({ voicePin: pin })).telegramReceipt, true);
+      assert.equal((await createLink({ session: randomUUID(), reference })).status, 403);
+      assert.equal((await createLink({ session, reference }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+      const link = await createLink();
+      assert.equal(link.status, 200);
+      const url = new URL(link.body.url);
+      assert.equal(url.origin + url.pathname, 'https://t.me/PramaanEvalBot');
+      const payload = url.searchParams.get('start');
+      assert.match(payload ?? '', /^receipt_[\w-]{32}$/);
+      assert.notEqual(payload, reference);
+      const [storedLink] = await fixture.query('SELECT token_hash FROM pramaan_telegram_receipt_links');
+      assert.match(storedLink.token_hash, /^[a-f\d]{64}$/);
+      assert.ok(!payload.includes(storedLink.token_hash));
+      assert.deepEqual(await fixture.telegram(-7, 'group')(`/start ${payload}`), { ok: true });
+      const telegram = fixture.telegram(4005);
+      const result = await telegram({ text: `/start ${payload}`, from: { language_code: 'hi' } }, 3);
+      assert.equal(result.method, 'sendMessage');
+      assert.equal(result.protect_content, true);
+      assert.match(result.text, new RegExp(`शिकायत नंबर: ${reference}`));
+      assert.match(result.text, /https:\/\/pramaan\.example\/#track-complaint/);
+      if (pin !== reference) assert.ok(!result.text.includes(pin));
+      assert.doesNotMatch(result.text, /garbage|community hall/);
+      assert.deepEqual(await telegram(`/start ${payload}`, 3), result);
+      assert.match((await fixture.telegram(4006)(`/start ${payload}`)).text, /expired or was already used/);
+      assert.equal((await fixture.query('SELECT token_hash FROM pramaan_telegram_receipt_links')).length, 0);
+      assert.equal((await fixture.complaints()).length, 1);
+      return { verifiedPinRequired: true, privateReceipt: true, duplicateUpdateReplayed: true, additionalFilings: 0 };
+    },
+  },
+  {
+    id: 'telegram-voice-receipt-expiry',
+    title: 'Replacement and expired Telegram receipt links cannot be redeemed',
+    async run(fixture) {
+      const { reference, pin } = await voiceReceipt(fixture);
+      const session = randomUUID();
+      const web = fixture.web(session);
+      const telegram = fixture.telegram();
+      await web({ action: 'track' });
+      await web(reference);
+      await web({ voicePin: pin });
+      async function claimCommand() {
+        const link = await fixture.call('/api/telegram/receipt-link', { session, reference });
+        assert.equal(link.status, 200);
+        return '/start ' + new URL(link.body.url).searchParams.get('start');
+      }
+      const previous = await claimCommand();
+      const replacement = await claimCommand();
+      assert.notEqual(previous, replacement);
+      assert.match((await telegram(previous)).text, /expired or was already used/);
+      await fixture.query('UPDATE pramaan_telegram_receipt_links SET expires_at = 0');
+      assert.match((await telegram(replacement)).text, /expired or was already used/);
+      assert.equal((await fixture.complaints()).length, 1);
+      return { supersededLinkRejected: true, expiredLinkRejected: true, additionalFilings: 0 };
     },
   },
   {

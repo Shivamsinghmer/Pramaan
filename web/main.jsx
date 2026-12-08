@@ -17,7 +17,43 @@ function Mark({ size = 20 }) {
   return <span className="mark"><AudioLines size={size} strokeWidth={2.3} /></span>;
 }
 
-function Ticket({ ticket }) {
+function TelegramReceipt({ session, reference }) {
+  const [link, setLink] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function prepareLink() {
+    setPending(true);
+    setError('');
+    try {
+      const response = await fetch('/api/telegram/receipt-link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session, reference }), signal: AbortSignal.timeout(15_000),
+      });
+      if (response.status === 403) {
+        setError('Check your tracking number and PIN again to get a Telegram receipt.');
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const { url } = await response.json();
+      setLink(url);
+    } catch {
+      setError('The Telegram link didn’t load. Try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <div className="ticket-actions">
+    {link ? <>
+      <a href={link} target="_blank" rel="noreferrer" className="secondary">Open Telegram <ExternalLink size={14} /></a>
+      <p>Tap Start in the bot chat to receive your receipt.</p>
+    </> : <button type="button" disabled={pending} onClick={prepareLink}>{pending ? 'Preparing link…' : 'Get Telegram receipt'}</button>}
+    {error && <p role="status">{error}</p>}
+  </div>;
+}
+
+function Ticket({ ticket, receiptSession }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -32,10 +68,11 @@ function Ticket({ ticket }) {
     <div>{ticket.category} · {ticket.location}</div>
     <span>{ticket.desk}</span>
     <span className="ticket-status"><Check size={13} />{ticket.status}</span>
+    {receiptSession && <TelegramReceipt session={receiptSession} reference={ticket.id} />}
   </div>;
 }
 
-function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, initialGreeting }) {
+function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, initialGreeting, telegramReceipts = false }) {
   const [session] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState(initialGreeting ? [{ role: 'assistant', text: initialGreeting }] : []);
   const [draft, setDraft] = useState('');
@@ -159,7 +196,7 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
           {item.role === 'assistant' && <Mark size={15} />}
           <div className="bubble">
             <div>{item.text}</div>
-            {item.ticket && <Ticket ticket={item.ticket} />}
+            {item.ticket && <Ticket ticket={item.ticket} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
             {item.actions && index === messages.length - 1 && <div className="ticket-actions">
               <button disabled={pending || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
               <button disabled={pending || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
@@ -227,7 +264,9 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
       {liveCall && <SarvamCall config={config.voiceAgent} onActiveChange={setCallActive} />}
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
       {call && (liveCall || embed) && <div className="call-handoff">
-        <p>Use web chat to register a complaint or check its status.</p>
+        <p>{config.telegramReceipts
+          ? 'Use your tracking number and PIN in web chat to check your complaint or get a Telegram receipt.'
+          : 'Use web chat to register a complaint or check its status.'}</p>
         <div className="handoff-actions">
           <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[0])}><ClipboardList size={15} /> Register in web chat</button>
           <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[1])}><MapPin size={15} /> Track in web chat</button>
@@ -316,7 +355,7 @@ export default function Pramaan() {
               <div><Mark size={17} /><div className="chat-identity"><strong>Pramaan assistant</strong><span>Web chat</span></div></div>
               {config.chat && <button onClick={() => setMode('agent')}>Open live chat <ExternalLink size={14} /></button>}
             </div>
-            <Conversation command={command} onTryCall={() => setMode('call')}
+            <Conversation command={command} onTryCall={() => setMode('call')} telegramReceipts={config.telegramReceipts}
               initialGreeting="Hi, I’m Pramaan. Tell me what happened in your area, or enter a complaint reference to check its status." />
           </div>
         </div>

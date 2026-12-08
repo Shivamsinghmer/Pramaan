@@ -1,0 +1,52 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { savedTurn } from './complaints.mjs';
+import { store } from './store.mjs';
+
+export const telegramReceiptCommand = /^\/start(?:@\w+)?\s+receipt_([a-z\d_-]{32})$/i;
+
+function digest(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export async function issueTelegramReceipt(session, reference) {
+  return store.transaction(async tx => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pramaan:session:${session}`]);
+    const { rows: [row] } = await tx.query('SELECT data FROM pramaan_sessions WHERE id = $1', [session]);
+    const grant = row?.data?.telegramReceipt;
+    const now = Date.now();
+    if (grant?.reference !== reference || grant.expiresAt <= now) return null;
+
+    const token = randomBytes(24).toString('base64url');
+    await tx.query('DELETE FROM pramaan_telegram_receipt_links WHERE expires_at <= $1', [now]);
+    await tx.query(`INSERT INTO pramaan_telegram_receipt_links (session_id, token_hash, reference, expires_at)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (session_id) DO UPDATE SET token_hash = EXCLUDED.token_hash,
+        reference = EXCLUDED.reference, expires_at = EXCLUDED.expires_at`,
+    [session, digest(token), reference, grant.expiresAt]);
+    return `receipt_${token}`;
+  });
+}
+
+export async function redeemTelegramReceipt(session, updateId, token, hindi) {
+  return store.transaction(async tx => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pramaan:session:${session}`]);
+    const existing = await savedTurn(session, updateId, tx);
+    if (existing) return existing;
+    const now = Date.now();
+    const { rows: [receipt] } = await tx.query(`DELETE FROM pramaan_telegram_receipt_links
+      WHERE token_hash = $1 AND expires_at > $2 RETURNING reference`, [digest(token), now]);
+    const reply = receipt ? {
+      text: hindi
+        ? `आपकी शिकायत प्रमाण में दर्ज है।\nशिकायत नंबर: ${receipt.reference}\nस्थिति देखने के लिए नीचे दिए लिंक पर अपना ट्रैकिंग पिन डालें।`
+        : `Your complaint is registered with Pramaan.\nTracking number: ${receipt.reference}\nUse your tracking PIN on the status page below.`,
+      webTracking: true,
+    } : {
+      text: hindi
+        ? 'यह रसीद लिंक समाप्त हो गया है या इस्तेमाल हो चुका है। प्रमाण वेबसाइट पर शिकायत की स्थिति देखकर नया लिंक बनाएँ।'
+        : 'This receipt link has expired or was already used. Check your complaint on Pramaan to create a fresh link.',
+      webTracking: true,
+    };
+    await tx.query('INSERT INTO pramaan_replies VALUES ($1, $2, $3, $4)', [session, updateId, JSON.stringify(reply), now]);
+    return reply;
+  });
+}

@@ -115,7 +115,10 @@ async function nextTurn(db, state, raw, action, voicePin) {
     if (!state.voiceReference) return { state, reply: { text: prompts.track } };
     const ticket = await checkVoiceReceipt(db, state.voiceReference, voicePin);
     return ticket
-      ? { state: stopWebLookup(state), reply: { text: 'Here’s the latest recorded status for your complaint.', ticket } }
+      ? {
+        state: { ...stopWebLookup(state), telegramReceipt: { reference: ticket.id, expiresAt: Date.now() + 10 * 60_000 } },
+        reply: { text: 'Here’s the latest recorded status for your complaint.', ticket, telegramReceipt: true },
+      }
       : { state, reply: { text: 'The reference and PIN could not be verified. Check both numbers, or wait a minute before trying again.', requestPin: true } };
   }
   const danger = signals(message).priority === 'emergency';
@@ -195,7 +198,7 @@ export async function sendTurn(session, requestId, message, action, input) {
       : await nextTurn(tx, state, message, action, input?.voicePin);
     const now = Date.now();
     if (turn.record) await insertComplaint(tx, turn.record);
-    if (turn.state.step || turn.state.language || turn.state.lookup) {
+    if (turn.state.step || turn.state.language || turn.state.lookup || turn.state.telegramReceipt) {
       await tx.query(`INSERT INTO pramaan_sessions (id, data, touched) VALUES ($1, $2, $3)
         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, touched = EXCLUDED.touched`,
       [session, JSON.stringify(turn.state), now]);

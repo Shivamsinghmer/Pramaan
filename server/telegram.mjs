@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { savedTurn, sendTurn } from './complaints.mjs';
 import { speechToTextConfigured, transcribeSpeech } from './sarvam-stt.mjs';
+import { redeemTelegramReceipt, telegramReceiptCommand } from './telegram-receipts.mjs';
 
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const username = (process.env.TELEGRAM_BOT_USERNAME?.trim() || 'PramaanBBot').replace(/^@/, '');
@@ -11,6 +12,7 @@ export const telegramLink = configured && (telegramMode === 'polling' ||
 const productionDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
 const trackingUrl = productionDomain && /^[a-z\d.-]+\.[a-z]{2,}$/i.test(productionDomain)
   ? `https://${productionDomain}/#track-complaint` : null;
+export const telegramReceipts = Boolean(telegramLink && trackingUrl);
 
 const maxAudioBytes = 4 * 1024 * 1024;
 const formats = /\.(ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/i;
@@ -77,7 +79,7 @@ async function voiceTurn(media, session, id) {
 }
 
 export async function telegramResponse(update) {
-  const { chat, text, voice, audio, document } = update.message || {};
+  const { chat, from, text, voice, audio, document } = update.message || {};
   if (chat?.type !== 'private' || !Number.isSafeInteger(chat.id) || !Number.isSafeInteger(update.update_id)) return null;
   const session = 'telegram:' + chat.id;
   const id = String(update.update_id);
@@ -95,6 +97,11 @@ export async function telegramResponse(update) {
   }
   if (typeof text !== 'string' || !text.trim()) return null;
   if (text.length > 1500) return telegramMessage(chat.id, { text: 'Please shorten your message to 1,500 characters.' });
+  const receipt = text.trim().match(telegramReceiptCommand);
+  if (receipt && telegramReceipts) {
+    const hindi = /^hi(?:-|$)/i.test(from?.language_code || '');
+    return telegramMessage(chat.id, await redeemTelegramReceipt(session, id, receipt[1], hindi));
+  }
   const reply = await sendTurn(session, id, text);
   if (speechToTextConfigured && /^\/help(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
     return telegramMessage(chat.id, {
