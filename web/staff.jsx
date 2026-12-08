@@ -2,10 +2,12 @@
 
 import { useState, useRef } from 'react';
 import { Meter as AriaMeter } from 'react-aria-components';
+import { languages } from '../shared/chat-languages.mjs';
 import { ThemeToggle } from './theme-toggle';
 import { Brand } from './portal-ui';
 import { Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
 
+const languageNames=Object.fromEntries(languages.map(([code,native,name])=>[code,native+' · '+name]));
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
 const icons = { priority:ShieldCheck,status:Check, transfer: ArrowRightLeft, funding: BadgeIndianRupee, task: ClipboardList };
 const priorities = { emergency: 'Emergency', urgent: 'Urgent', 'time-sensitive': 'Time-sensitive', routine: 'Routine' };
@@ -155,7 +157,7 @@ function Dashboard({ data, send, busy }) {
   ];
   const [,title,,rows]=tabs.find(([key])=>key===tab);
   const visible=rows.filter(c=>(!owner||c.officer===owner)&&(!funding||funds.some(f=>f.complaint===c.id))&&
-    (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+    (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status,languageNames[c.demoLanguage]].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item = visible.find(c => c.id === selected) || visible[0];
   const details=useRef(null);
   function navigate(key,options={}){
@@ -194,12 +196,13 @@ function Dashboard({ data, send, busy }) {
       <section className="queue-panel" aria-label="Case list">
         <div className="queue-heading"><h2>{funding?'Funding requests':owner||title}</h2><span>{visible.length}</span>
           {(query||priority||owner||funding)&&<button onClick={()=>navigate(tab)}>Clear filters</button>}</div>
-        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Search cases"/></label>
+        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder={user.demo?"Search cases or language":"Search cases"}/></label>
         {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>filter(e.target.value)}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
         <small className="queue-label">{tab==='history'?'Decision history':'Highest urgency first, then oldest'}</small>
         <div className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
           <span className="staff-row"><b>{c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span></span>
-          <span className="queue-address">{c.location || c.complaint}</span>
+          <span className="queue-address">{c.location || c.complaint}{c.demoLanguage&&<bdi className="report-language">{languageNames[c.demoLanguage].split(' · ')[1]}</bdi>}</span>
+          {c.demoLanguage&&<span className="report-preview" lang={c.demoLanguage} dir="auto">{c.description}</span>}
           <small>{c.category?(c.alert||(awaiting.has(c.id)?'Pending approval':c.status)):c.author} · {stamp(c.createdAt || c.decided)}</small>
         </button>)}</div>
       </section>
@@ -210,7 +213,8 @@ function Dashboard({ data, send, busy }) {
           <div className="staff-row"><small>{item.id}</small><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
           <CaseTracker item={item}/>
-          <p className="complaint-text">{item.description || 'No description available.'}</p>
+          {item.demoLanguage&&<small className="report-caption">Resident report · <bdi>{languageNames[item.demoLanguage]}</bdi></small>}
+          <p className="complaint-text" lang={item.demoLanguage} dir="auto">{item.description || 'No description available.'}</p>
           {item.hasCallback && <ResidentCallback key={item.id} complaint={item.id} send={send} busy={busy}/>}
           {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
           {item.impact && <p>Resident impact · {item.impact}</p>}

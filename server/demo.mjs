@@ -35,11 +35,12 @@ export function fixtures(roster,now=Date.now()) {
     for (let n=0;n<5;n++) {
       const entry=pool[offset+n];
       if (!entry) throw new Error('Missing unique demo scenarios for '+desk);
-      const [location,description,category=type]=entry;
+      const [location,,override,demoLanguage,description]=entry;
+      const category=override??type;
       const id='DEMO-'+officer.id.toUpperCase()+'-'+(n+1);
       const age=[2*hour,14*hour,30*hour,2*day,9*day][n]+i*60000;
       const start=now-age;
-      const data={id,demo:true,category:categories[category].label,location,locationText:location,description,
+      const data={id,demo:true,demoLanguage,category:categories[category].label,location,locationText:location,description,
         desk:desks[desk],priority:emergency?'emergency':['urgent','time-sensitive','routine','routine','urgent'][n],
         status:emergency?'Priority review':intake?'Needs review':'Queued for review',createdAt:iso(start),
         hindi:/[\u0900-\u097f]/.test(description)};

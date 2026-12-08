@@ -28,6 +28,11 @@ const view=(id=head,body={action:'load'},demo=true)=>staffAction(new Headers({
 test('demo cases persist, stay out of live queues and use normal role boundaries',async()=>{
   const first=await view();
   assert.equal(first.cases.length,70);
+  for(const code of ['hi','awa','bho','bra','bns','bjj','ur']){
+    const cases=first.cases.filter(c=>c.demoLanguage===code);
+    assert.equal(cases.length,10,code);
+    for(const c of cases) assert.match(c.description,code==='ur'?/\p{Script=Arabic}/u:/\p{Script=Devanagari}/u);
+  }
   assert.equal(new Set(first.cases.map(c=>c.description)).size,70);
   assert.ok(first.cases.every(c=>c.id.startsWith('DEMO-') && c.dueAt && !c.linked));
   assert.deepEqual(new Set(first.requests.map(r=>r.kind)),new Set(['funding','task','status','transfer','priority']));
@@ -37,6 +42,7 @@ test('demo cases persist, stay out of live queues and use normal role boundaries
   for (const {id} of roster.slice(1)) {
     const officer=await view(id);
     assert.equal(officer.cases.length,5);
+    assert.equal(new Set(officer.cases.map(c=>c.demoLanguage)).size,5);
     assert.ok(officer.cases.every(c=>c.officer===id && !c.simulation));
   }
   const pending=first.requests.find(r=>r.proposed==='Awaiting confirmation' && r.state==='pending');
@@ -57,4 +63,21 @@ test('demo cases persist, stay out of live queues and use normal role boundaries
   assert.equal((await view()).requests.length,first.requests.length);
   assert.equal((await view(head,{action:'load'},false)).cases.length,0);
   assert.deepEqual(await runFollowups(()=>assert.fail('unexpected real delivery'),Date.now()+100*86400000),{sent:0,expired:0,failed:0});
+});
+
+test('existing English demo rows localize on read without changing case data or live reports',async()=>{
+  const {examples,demoReport}=await import('../server/demo-cases.mjs');
+  const [,description,,language,translated]=examples['city-water'][1][1];
+  const old={description,demo:true,status:'In progress'};
+  assert.deepEqual(demoReport(old),{description:translated,demoLanguage:language});
+  assert.equal(old.description,description);
+  assert.equal(demoReport({description}),undefined);
+  assert.equal(demoReport({...old,description:'Custom sample report'}),undefined);
+  const previous=(await view()).cases.find(c=>c.description===translated);
+  await store.query("UPDATE pramaan_demo.pramaan_complaints SET data=jsonb_set(data,'{description}',to_jsonb($1::text)) WHERE id=$2",[description,previous.id]);
+  const current=(await view()).cases.find(c=>c.id===previous.id);
+  assert.equal(current.description,translated);
+  assert.equal(current.demoLanguage,'ur');
+  assert.equal(current.status,previous.status);
+  assert.equal(current.officer,previous.officer);
 });

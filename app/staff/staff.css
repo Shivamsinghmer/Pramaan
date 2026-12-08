@@ -208,3 +208,9 @@
   .workspace header .brand .mark {max-width:23px}
   .workspace .case-track li {font-size:9px}
 }
+
+.report-language {margin-inline-start:9px;font-size:12px;color:var(--deep);font-weight:550}
+.report-preview {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:start;font-size:14px;line-height:1.7;color:var(--subtext)}
+.staff .report-caption {font-family:var(--font-sans);font-weight:550;margin-top:18px}
+.workspace .report-caption+.complaint-text {margin-top:6px;font-size:17px;line-height:1.8;text-align:start}
+.workspace :lang(ur):is(.report-preview,.complaint-text) {line-height:2}
