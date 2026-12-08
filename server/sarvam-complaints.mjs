@@ -1,0 +1,115 @@
+import { z } from 'zod';
+import { registerVoiceComplaint, voiceComplaintPin, voiceComplaintUpdate, voiceDigits } from './complaints.mjs';
+import { getPlace, searchPlaces } from './kanpur.mjs';
+import { containsPrivateDetails } from './telegram-flow.mjs';
+import { signals, triage } from './triage.mjs';
+
+const intake = z.object({
+  description: z.string().trim().min(1).max(1500),
+  locationText: z.string().trim().max(200).nullish().transform(value => value ?? ''),
+  language: z.string().trim().regex(/^(?:[a-z-]{2,16})?$/i).nullish().transform(value => value || 'hi'),
+  placeId: z.string().trim().max(80).nullish(),
+  detailsJson: z.string().max(7200).nullish(),
+});
+const filing = intake.extend({
+  interactionId: z.string().trim().min(1).max(200).regex(/^[\w:/.-]+$/),
+  confirmed: z.union([z.literal(true), z.string().trim().regex(/^true$/i)]),
+});
+const lookup = z.object({
+  reference: z.string().trim().regex(voiceDigits),
+  pin: z.string().trim().regex(voiceDigits),
+  language: z.string().optional(),
+});
+
+const generalFields = ['site', 'when', 'prior'];
+const categoryFields = {
+  ration: ['fps', 'dealer', 'rationPeriod', 'rationGoods', 'shopReply'],
+  water: ['waterSource', 'waterImpact'],
+  power: ['powerAsset', 'powerScope'],
+  roads: ['roadStretch', 'roadOwner', 'roadImpact'],
+  anganwadi: ['centre', 'centreService'],
+  sanitation: ['sanitationAsset', 'sanitationImpact'],
+};
+const restrictedFields = ['official', 'office', 'officeSite', 'serviceRequested', 'demand', 'evidenceNote'];
+const detailKeys = new Set([...generalFields, ...Object.values(categoryFields).flat(), ...restrictedFields, 'pensionType', 'pensionPeriod']);
+const statusHindi = {
+  'Queued for review': 'शिकायत समीक्षा के लिए कतार में है।',
+  'Needs review': 'शिकायत की समीक्षा बाकी है।',
+  'Priority review': 'शिकायत प्राथमिकता से समीक्षा के लिए दर्ज है।',
+};
+
+function parseDetails(text) {
+  const result = z.record(z.string(), z.unknown()).parse(text?.trim() ? JSON.parse(text) : {});
+  return Object.fromEntries(Object.entries(result).filter(([key, value]) =>
+    detailKeys.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, value.trim().slice(0, 300)]));
+}
+
+async function review(input, details) {
+  const result = await triage({ ...input, roadOwner: details.roadOwner });
+  const options = result.place || !input.locationText ? [] : searchPlaces(input.locationText, 5);
+  const missing = [...generalFields, ...(categoryFields[result.category] || []), ...(result.sensitive ? restrictedFields : [])]
+    .filter(field => !details[field]);
+  const guidance = [
+    result.place ? `Verified locality: ${result.place.label} (placeId ${result.place.id}).`
+      : options.length ? `Confirm the locality with the caller. Options: ${options.map(({ label, tehsil, id }) =>
+        `${label}${tehsil ? ` (${tehsil})` : ''} [${id}]`).join(', ')}.`
+        : 'Ask for a Kanpur Nagar locality or public landmark if the caller has not given a clear location.',
+    `Service: ${result.categoryLabel}.`,
+    missing.length ? `Check only these details if the caller has not already supplied them: ${missing.join(', ')}.` : 'Review the known facts with the caller.',
+    result.priority === 'emergency' ? 'If there is immediate danger, advise the caller to contact 112 when safe.' : '',
+    'Ask for explicit agreement after reading back the known facts before calling the filing tool.',
+  ].filter(Boolean).join(' ');
+  return { status: 200, data: { guidance } };
+}
+
+export async function sarvamComplaintResponse(action, body) {
+  if (action === 'status') {
+    const query = lookup.safeParse(body);
+    if (!query.success) return { status: 400, data: { error: 'Enter the eight-digit reference and tracking PIN.' } };
+    const { reference, pin, language } = query.data;
+    const ticket = await voiceComplaintUpdate(reference, pin);
+    if (!ticket) return { status: 200, data: { update: 'The reference and PIN could not be verified. Ask the caller to check both numbers.', lastUpdatedAt: '' } };
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+    return { status: 200, data: {
+      update: language === 'hi' ? statusHindi[ticket.status] || ticket.status : ticket.status,
+      lastUpdatedAt: date.format(new Date(ticket.updatedAt || ticket.createdAt)),
+    } };
+  }
+
+  const input = (action === 'file' ? filing : intake).safeParse(body);
+  if (!input.success) {
+    if (action === 'file') {
+      const invalid = input.error.issues.map(issue => {
+        const field = issue.path[0];
+        const value = body[field];
+        return `${field}:${value === null ? 'null' : typeof value}:${issue.code}`;
+      });
+      console.info('Sarvam rejected filing fields:', invalid.join(', '));
+    }
+    return { status: 400, data: { error: action === 'file'
+      ? 'Filing requires complaint details, explicit confirmation and an interaction ID.' : 'Provide a valid complaint description.' } };
+  }
+  let details;
+  try {
+    details = parseDetails(input.data.detailsJson);
+  } catch {
+    if (action === 'file') console.info('Sarvam rejected filing field: detailsJson');
+    return { status: 400, data: { error: 'detailsJson must be a JSON object encoded as text.' } };
+  }
+  const intakeText = [input.data.description, input.data.locationText, ...Object.values(details)].join('\n');
+  if (containsPrivateDetails(intakeText)) {
+    const safety = signals(intakeText).priority === 'emergency'
+      ? 'If there is immediate danger, advise the caller to contact 112 when safe. ' : '';
+    const guidance = safety + 'Remove personal identifiers and account details before repeating the known facts. Do not repeat the private details to the caller.';
+    return action === 'review' ? { status: 200, data: { guidance } } : { status: 400, data: { error: guidance } };
+  }
+  if (action === 'review') return review(input.data, details);
+  if (!process.env.PRAMAAN_TRACKING_PIN_KEY) return { status: 503, data: { error: 'Voice complaint filing is unavailable.' } };
+
+  const { interactionId, description, locationText, language, placeId } = input.data;
+  const verifiedPlace = getPlace(placeId);
+  const reference = await registerVoiceComplaint(interactionId, description, locationText || verifiedPlace?.label || '', {
+    language, placeId: verifiedPlace?.id, when: details.when, details,
+  });
+  return { status: 200, data: { reference, pin: voiceComplaintPin(reference) } };
+}

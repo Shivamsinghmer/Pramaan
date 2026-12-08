@@ -1,0 +1,12 @@
+.env*
+!.env.example
+.pramaan-data/
+.agents/
+.claude/
+.mcp.json
+eval/
+.next/
+node_modules/
+dist/
+work/
+outputs/

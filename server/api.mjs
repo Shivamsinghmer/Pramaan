@@ -1,0 +1,140 @@
+import { timingSafeEqual } from 'node:crypto';
+import { complaintUpdate, registerComplaint, sendTurn, voiceDigits } from './complaints.mjs';
+import { createVoiceSession, voiceAgent } from './sarvam.mjs';
+import { sarvamComplaintResponse } from './sarvam-complaints.mjs';
+import { speechToTextConfigured } from './sarvam-stt.mjs';
+import { telegramLink, telegramMode, telegramResponse } from './telegram.mjs';
+
+const env = process.env;
+const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+const bodyLimit = 32_768;
+const sarvamActions = new Map([
+  ['/api/integrations/sarvam/review', 'review'],
+  ['/api/integrations/sarvam/file', 'file'],
+  ['/api/integrations/sarvam/status', 'status'],
+]);
+
+function embedUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function json(status, data) {
+  return Response.json(data, { status, headers: {
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  } });
+}
+
+function fail(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function getBody(request) {
+  const chunks = [];
+  let bytes = 0;
+  if (request.body) {
+    for await (const chunk of request.body) {
+      bytes += chunk.byteLength;
+      if (bytes > bodyLimit) throw fail(413, 'The message is too large.');
+      chunks.push(chunk);
+    }
+  }
+  try {
+    const payload = JSON.parse(Buffer.concat(chunks));
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error();
+    return payload;
+  } catch {
+    throw fail(400, 'Expected a JSON object.');
+  }
+}
+
+function matchesSecret(provided, configured) {
+  if (!configured || typeof provided !== 'string') return false;
+  const actual = Buffer.from(provided);
+  const expected = Buffer.from(configured);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function validText(value, length) {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= length;
+}
+
+async function telegramReply(request) {
+  if (!telegramLink || telegramMode !== 'webhook') throw fail(404, 'Telegram webhook is unavailable.');
+  if (!matchesSecret(request.headers.get('x-telegram-bot-api-secret-token'), env.TELEGRAM_WEBHOOK_SECRET)) throw fail(401, 'Unauthorized.');
+  const reply = await telegramResponse(await getBody(request));
+  return json(200, reply ? { method: 'sendMessage', ...reply } : { ok: true });
+}
+
+export async function serveSarvamCallback(request) {
+  try {
+    const { pathname, search } = new URL(request.url);
+    const action = request.method === 'POST' && !search && sarvamActions.get(pathname);
+    if (!action) throw fail(404, 'Endpoint not found.');
+    const token = action === 'status' ? env.PRAMAAN_VOICE_STATUS_TOKEN : env.PRAMAAN_VOICE_INTAKE_TOKEN;
+    if (!token || !matchesSecret(request.headers.get('authorization'), 'Bearer ' + token)) throw fail(401, 'Unauthorized.');
+    const { status, data } = await sarvamComplaintResponse(action, await getBody(request));
+    return json(status, data);
+  } catch (error) {
+    const status = error.status || 500;
+    if (status === 500) console.error('Sarvam complaint callback failed:', error.name);
+    return json(status, { error: status === 500 ? 'Pramaan is temporarily unavailable.' : error.message });
+  }
+}
+
+export async function serveApi(request) {
+  try {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const { method } = request;
+    if (!env.PRAMAAN_SARVAM_CALLBACK_PORT && method === 'POST' && sarvamActions.has(pathname)) {
+      return await serveSarvamCallback(request);
+    }
+    if (method === 'GET' && pathname === '/api/config') return json(200, {
+      telegram: telegramLink,
+      whatsapp: /^\d{8,15}$/.test(env.WHATSAPP_NUMBER || '') ? 'https://wa.me/' + env.WHATSAPP_NUMBER : null,
+      voiceAgent, voice: embedUrl(env.SARVAM_VOICE_EMBED_URL), chat: embedUrl(env.SARVAM_CHAT_EMBED_URL),
+      telegramVoiceNotes: Boolean(telegramLink && speechToTextConfigured),
+    });
+    if (method === 'GET' && pathname.startsWith('/api/sarvam/')) {
+      const { status, data } = await createVoiceSession(url, Object.fromEntries(request.headers));
+      return json(status, data);
+    }
+    if (method === 'POST' && pathname === '/api/chat') {
+      const { session, requestId, message = '', action = '', voicePin } = await getBody(request);
+      const hasPin = voicePin !== undefined;
+      if (typeof session !== 'string' || !uuid.test(session) || typeof requestId !== 'string' || !uuid.test(requestId) ||
+        typeof message !== 'string' || message.length > 1500 || (!hasPin && !message.trim() && !action) ||
+        (hasPin && (typeof voicePin !== 'string' || !voiceDigits.test(voicePin) || message || action)) ||
+        !['', 'report', 'track', 'help', 'submit', 'cancel'].includes(action)) {
+        throw fail(400, 'Invalid message or conversation.');
+      }
+      return json(200, await sendTurn('web:' + session, requestId, message, action, { voicePin }));
+    }
+    if (method === 'POST' && pathname === '/api/telegram') return await telegramReply(request);
+    if (method === 'POST' && pathname.startsWith('/api/agent/')) {
+      const token = env.PRAMAAN_AGENT_TOKEN;
+      if (!token || !matchesSecret(request.headers.get('authorization'), 'Bearer ' + token)) throw fail(401, 'Unauthorized.');
+      const input = await getBody(request);
+      if (pathname === '/api/agent/register') {
+        if (!validText(input.description, 1500) || !validText(input.location, 200)) throw fail(400, 'Provide a description and locality.');
+        return json(201, await registerComplaint(input.description.trim(), input.location.trim()));
+      }
+      if (pathname === '/api/agent/status') {
+        if (!validText(input.reference, 30)) throw fail(400, 'Provide a complaint reference.');
+        const ticket = await complaintUpdate(input.reference.trim().toUpperCase());
+        if (!ticket) throw fail(404, 'Complaint reference was not found.');
+        return json(200, ticket);
+      }
+    }
+    throw fail(404, 'Endpoint not found.');
+  } catch (error) {
+    const status = error.status || 500;
+    if (status === 500) console.error('Request failed:', error.name);
+    return json(status, status === 500 ? 'Pramaan is temporarily unavailable.' : error.message);
+  }
+}

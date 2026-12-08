@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+.pramaan-data/
+.env*
+!.env.example
+work/
+outputs/
+
+.vercel/

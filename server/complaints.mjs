@@ -1,0 +1,209 @@
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { signals, triage } from './triage.mjs';
+import { store } from './store.mjs';
+import { containsPrivateDetails, nextTelegramTurn } from './telegram-flow.mjs';
+
+export const sampleReference = 'PRM-DEMO';
+const sample = {
+  id: sampleReference, category: 'Sanitation', location: 'Govind Nagar',
+  desk: 'Municipal sanitation', status: 'In progress', sample: true,
+};
+const referencePattern = /\bPRM-(?:[A-Z0-9]{16}|DEMO)\b/i;
+const prompts = {
+  report: 'What happened? Describe the civic issue you want to report.',
+  track: 'Enter your complaint reference, or try PRM-DEMO for a sample update.',
+  help: 'You can report drinking water, sanitation, electricity, roads, ration, and Anganwadi issues in Kanpur Nagar. I can also look up a Pramaan complaint by its reference.',
+  emergency: 'Keep away from the danger and call 112 if it’s safe to do so. Pramaan cannot dispatch emergency responders.',
+  privacy: 'Please remove private details such as a phone number, Aadhaar, OTP, password, or bank details before resending.',
+};
+
+async function prepareComplaint(description, locationText, { when, language, placeId, details } = {}) {
+  const result = await triage({ description, locationText, language, placeId, roadOwner: details?.roadOwner });
+  return {
+    id: 'PRM-' + randomBytes(8).toString('hex').toUpperCase(),
+    category: result.categoryLabel,
+    location: result.place?.label || 'Pending location review',
+    desk: result.deskLabel,
+    status: ({ assigned: 'Queued for review', needs_review: 'Needs review', priority_review: 'Priority review' })[result.status],
+    createdAt: new Date().toISOString(),
+    description,
+    locationText,
+    ...(when ? { when } : {}),
+    ...(details && Object.keys(details).length ? { details } : {}),
+  };
+}
+
+function publicRecord({ description, locationText, when, details, ...record }) {
+  return record;
+}
+
+export async function registerComplaint(description, locationText) {
+  const record = await prepareComplaint(description, locationText);
+  await insertComplaint(store, record);
+  return publicRecord(record);
+}
+
+export async function registerVoiceComplaint(interactionId, description, location, input, db = store) {
+  return db.transaction(async tx => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pramaan:voice:' + interactionId]);
+    const { rows: [existing] } = await tx.query(
+      'SELECT reference FROM pramaan_voice_receipts WHERE interaction_id = $1', [interactionId]);
+    if (existing) return existing.reference;
+
+    const record = await prepareComplaint(description, location, input);
+    await insertComplaint(tx, record);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const reference = String(randomInt(100_000_000)).padStart(8, '0');
+      const { rows } = await tx.query(`INSERT INTO pramaan_voice_receipts VALUES ($1, $2, $3)
+        ON CONFLICT (reference) DO NOTHING RETURNING reference`, [interactionId, reference, record.id]);
+      if (rows.length) return reference;
+    }
+    throw new Error('Could not allocate a voice complaint reference.');
+  });
+}
+
+export const voiceDigits = /^\d{8}$/;
+
+export function voiceComplaintPin(reference) {
+  const key = process.env.PRAMAAN_TRACKING_PIN_KEY;
+  if (!key) throw new Error('Voice tracking is not configured.');
+  const hash = createHmac('sha256', key).update(reference).digest().readBigUInt64BE();
+  return String(hash % 100_000_000n).padStart(8, '0');
+}
+
+export async function voiceComplaintUpdate(reference, pin, db = store) {
+  if (!voiceDigits.test(reference) || !voiceDigits.test(pin) ||
+    !timingSafeEqual(Buffer.from(pin), Buffer.from(voiceComplaintPin(reference)))) return null;
+  const { rows: [receipt] } = await db.query('SELECT complaint_id FROM pramaan_voice_receipts WHERE reference = $1', [reference]);
+  return receipt ? complaintUpdate(receipt.complaint_id, db) : null;
+}
+
+async function checkVoiceReceipt(db, reference, pin) {
+  if (!process.env.PRAMAAN_TRACKING_PIN_KEY) return null;
+  const now = Date.now();
+  const { rows } = await db.query(`INSERT INTO pramaan_voice_lookup_limits AS limit_row
+    SELECT reference, $2, 1 FROM pramaan_voice_receipts WHERE reference = $1
+    ON CONFLICT (reference) DO UPDATE SET
+      resets_at = CASE WHEN limit_row.resets_at <= $3 THEN $2 ELSE limit_row.resets_at END,
+      attempts = CASE WHEN limit_row.resets_at <= $3 THEN 1 ELSE limit_row.attempts + 1 END
+    WHERE limit_row.resets_at <= $3 OR limit_row.attempts < 5
+    RETURNING reference`, [reference, now + 60_000, now]);
+  if (!rows.length) return null;
+  const ticket = await voiceComplaintUpdate(reference, pin, db);
+  return ticket ? { ...ticket, id: reference } : null;
+}
+
+function insertComplaint(db, record) {
+  return db.query('INSERT INTO pramaan_complaints VALUES ($1, $2)', [record.id, JSON.stringify(record)]);
+}
+
+export async function complaintUpdate(id, db = store) {
+  if (id === sampleReference) return sample;
+  const { rows: [row] } = await db.query('SELECT data FROM pramaan_complaints WHERE id = $1', [id]);
+  const record = row?.data;
+  return record ? publicRecord(record) : null;
+}
+
+function stopWebLookup({ lookup, voiceReference, ...state }) {
+  if (state.step === 'reference') delete state.step;
+  return state;
+}
+
+async function nextTurn(db, state, raw, action, voicePin) {
+  const message = raw.trim();
+  if (voicePin) {
+    if (!state.voiceReference) return { state, reply: { text: prompts.track } };
+    const ticket = await checkVoiceReceipt(db, state.voiceReference, voicePin);
+    return ticket
+      ? { state: stopWebLookup(state), reply: { text: 'Here’s the latest recorded status for your complaint.', ticket } }
+      : { state, reply: { text: 'The reference and PIN could not be verified. Check both numbers, or wait a minute before trying again.', requestPin: true } };
+  }
+  const danger = signals(message).priority === 'emergency';
+  if (containsPrivateDetails(message)) return {
+    state,
+    reply: { text: danger ? `${prompts.emergency}\n\n${prompts.privacy}` : prompts.privacy },
+  };
+  if (danger) return state.description
+    ? { state, reply: { text: prompts.emergency } }
+    : { state: { step: 'location', description: message }, reply: { text: `${prompts.emergency}\n\nWhen you’re safe, tell me the locality if you still want to file a complaint.` } };
+  const reference = message.match(referencePattern)?.[0].toUpperCase();
+  if (reference) {
+    const ticket = await complaintUpdate(reference, db);
+    const reply = ticket
+      ? { text: ticket.sample ? 'Here’s a sample complaint update.' : 'Here’s the latest recorded status for your complaint.', ticket }
+      : { text: 'I couldn’t find that complaint. Check the reference and try again.' };
+    const draft = stopWebLookup(state);
+    return { state: ticket ? draft : { ...draft, lookup: true }, reply };
+  }
+
+  const command = action || (/^\/?(?:start|help)$|^what can i report\??$/i.test(message) ? 'help'
+    : /^\/?(?:report|register|file)(?: (?:a |new )?complaint)?[.!]?$/i.test(message) ? 'report'
+    : /^\/?(?:track|status)(?: (?:a |my )?complaint)?[.!]?$/i.test(message) ? 'track'
+    : /^\/?cancel$/i.test(message) ? 'cancel' : '');
+
+  if (command === 'cancel') return { state: {}, reply: { text: 'Draft cleared. You can report an issue or track a complaint whenever you’re ready.' } };
+  if (command === 'help') return { state, reply: { text: prompts.help } };
+  if (command === 'report') return { state: { step: 'description' }, reply: { text: prompts.report } };
+  if (command === 'track') return { state: { ...stopWebLookup(state), lookup: true }, reply: { text: prompts.track } };
+  if (action === 'submit' && state.step !== 'review') return { state, reply: { text: 'There is no report ready to submit. Start by describing the issue.' } };
+  if (state.lookup || state.step === 'reference') {
+    if (voiceDigits.test(message)) return {
+      state: { ...stopWebLookup(state), lookup: true, voiceReference: message },
+      reply: { text: 'Enter the eight-digit tracking PIN you received on the call.', requestPin: true },
+    };
+    return { state, reply: { text: prompts.track } };
+  }
+  if (state.step === 'review') {
+    if (/^(yes|submit|confirm|haan|हाँ)[.!]?$/i.test(message) || action === 'submit') {
+      const record = await prepareComplaint(state.description, state.locationText);
+      return { state: {}, record, reply: { text: 'Your complaint was saved in Pramaan. Keep this reference to check for updates.', ticket: publicRecord(record) } };
+    }
+    return { state, reply: { text: 'Type “submit” to save this report or “cancel” to discard it.', actions: ['submit', 'cancel'] } };
+  }
+  if (state.step === 'location' && message.length > 200) {
+    return { state, reply: { text: 'Enter a locality or village name in 200 characters or fewer.' } };
+  }
+  if (state.step === 'location') return {
+    state: { ...state, step: 'review', locationText: message },
+    reply: { text: `Report: ${state.description}\nLocality: ${message}\n\nSubmit this complaint?`, actions: ['submit', 'cancel'] },
+  };
+  if (/\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i.test(message)) {
+    return { state: { ...stopWebLookup(state), lookup: true }, reply: { text: prompts.track } };
+  }
+  if (/^(?:hi|hey|hello|namaste|नमस्ते)[!. ]*$/i.test(message)) return { state, reply: { text: prompts.help } };
+  return {
+    state: { step: 'location', description: message },
+    reply: { text: 'Where did this happen? Enter the locality or village in Kanpur Nagar, such as Govind Nagar.' },
+  };
+}
+
+export async function savedTurn(session, requestId, db = store) {
+  const { rows: [row] } = await db.query(
+    'SELECT data FROM pramaan_replies WHERE session = $1 AND id = $2', [session, requestId]);
+  return row?.data;
+}
+
+export async function sendTurn(session, requestId, message, action, input) {
+  return store.transaction(async tx => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pramaan:session:' + session]);
+    const existing = await savedTurn(session, requestId, tx);
+    if (existing) return existing;
+    const { rows: [current] } = await tx.query('SELECT data FROM pramaan_sessions WHERE id = $1', [session]);
+    const state = current?.data ?? {};
+    const turn = session.startsWith('telegram:')
+      ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
+      : await nextTurn(tx, state, message, action, input?.voicePin);
+    const now = Date.now();
+    if (turn.record) await insertComplaint(tx, turn.record);
+    if (turn.state.step || turn.state.language || turn.state.lookup) {
+      await tx.query(`INSERT INTO pramaan_sessions (id, data, touched) VALUES ($1, $2, $3)
+        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, touched = EXCLUDED.touched`,
+      [session, JSON.stringify(turn.state), now]);
+    } else {
+      await tx.query('DELETE FROM pramaan_sessions WHERE id = $1', [session]);
+    }
+    await tx.query('INSERT INTO pramaan_replies VALUES ($1, $2, $3, $4)',
+      [session, requestId, JSON.stringify(turn.reply), now]);
+    return turn.reply;
+  });
+}

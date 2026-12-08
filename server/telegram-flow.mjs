@@ -1,0 +1,224 @@
+import { signals } from './triage.mjs';
+
+const copy = {
+  en: {
+    welcome: 'I’m Pramaan, a civic complaint assistant for Kanpur Nagar. I can help you report an issue or check a complaint.',
+    language: 'Which language would you like to use?',
+    menu: 'Would you like to report a new issue or check a complaint?',
+    report: 'Report an issue',
+    track: 'Track a complaint',
+    help: 'You can report drinking water, sanitation, electricity, roads, ration, or Anganwadi issues in Kanpur Nagar.',
+    description: 'What happened? Describe the issue in your own words. Please leave out personal identifiers and account details.',
+    location: 'Where did this happen? A neighbourhood, village, or public landmark is enough.',
+    locationLimit: 'Please enter just the locality or a public landmark, in 200 characters or fewer.',
+    timing: 'When did this happen or start? “A few days ago” is fine.',
+    timingLimit: 'Please use a short time estimate, or choose Not sure.',
+    skipTiming: 'Not sure',
+    review: 'Does this look right? Choose Submit complaint to save it, Edit complaint to correct it, or Cancel.',
+    reportLabel: 'Issue',
+    locationLabel: 'Locality',
+    timingLabel: 'When',
+    confirm: 'Submit complaint',
+    voiceConfirm: 'Use the Submit complaint button or type “submit” to confirm.',
+    edit: 'Edit complaint',
+    cancel: 'Cancel',
+    cancelled: 'Your draft is cleared. You can start a new report or track a complaint.',
+    saved: 'Your complaint is saved in Pramaan. Keep the reference below to check its status.',
+    lookup: 'Enter your exact Pramaan reference. You can use PRM-DEMO to see a sample update.',
+    voiceLookup: 'For an eight-digit reference from a call, use Track complaint on the Pramaan website. Enter the tracking PIN privately there.',
+    missing: 'I couldn’t find a complaint with that reference. Check it and try again.',
+    status: 'Here’s the latest recorded status for your complaint.',
+    sample: 'Here’s a sample complaint update.',
+    statusLabel: 'Status',
+    privacy: 'Please remove private details such as a phone number, Aadhaar, OTP, password, or bank details, then resend your message.',
+    scope: 'I can help with Kanpur Nagar civic complaints and their recorded status.',
+    emergency: 'Keep away from the danger and call 112 now if it’s safe to do so. Pramaan cannot dispatch emergency responders.',
+    emergencyLocation: 'When you are safe, you can share the locality if you still want to file a civic complaint.',
+  },
+  hi: {
+    welcome: 'नमस्ते, मैं प्रमाण हूँ। मैं कानपुर नगर की नागरिक शिकायत दर्ज करने या उसकी स्थिति देखने में मदद कर सकता हूँ।',
+    language: 'आप किस भाषा में बात करना चाहेंगे?',
+    menu: 'आप नई शिकायत दर्ज करना चाहते हैं या किसी शिकायत की स्थिति देखना चाहते हैं?',
+    report: 'नई शिकायत',
+    track: 'शिकायत की स्थिति',
+    help: 'आप कानपुर नगर में पीने के पानी, सफ़ाई, बिजली, सड़क, राशन या आँगनवाड़ी की समस्या बता सकते हैं।',
+    description: 'क्या हुआ? अपने शब्दों में बताइए। निजी पहचान या खाते की जानकारी न भेजें।',
+    location: 'यह कहाँ हुआ? मोहल्ला, गाँव या पास की कोई सार्वजनिक जगह बताइए।',
+    locationLimit: 'केवल मोहल्ले, गाँव या सार्वजनिक जगह का नाम लिखें। इसे 200 अक्षरों तक रखें।',
+    timing: 'यह कब हुआ या कब से हो रहा है? “कुछ दिन पहले” जैसा अंदाज़ा भी ठीक है।',
+    timingLimit: 'समय का छोटा-सा अंदाज़ा दें या पता नहीं चुनें।',
+    skipTiming: 'पता नहीं',
+    review: 'क्या ये बातें सही हैं? शिकायत दर्ज करें, सुधारें, या रद्द करें चुनें।',
+    reportLabel: 'समस्या',
+    locationLabel: 'जगह',
+    timingLabel: 'समय',
+    confirm: 'शिकायत दर्ज करें',
+    voiceConfirm: 'पुष्टि करने के लिए शिकायत दर्ज करें बटन दबाएँ या “शिकायत दर्ज करें” लिखकर भेजें।',
+    edit: 'शिकायत सुधारें',
+    cancel: 'रद्द करें',
+    cancelled: 'आपने शिकायत का मसौदा रद्द कर दिया है। आप नई शिकायत दर्ज कर सकते हैं या स्थिति देख सकते हैं।',
+    saved: 'आपकी शिकायत प्रमाण में दर्ज हो गई है। स्थिति देखने के लिए नीचे दिया नंबर रखें।',
+    lookup: 'अपना पूरा प्रमाण शिकायत नंबर भेजें। उदाहरण देखने के लिए PRM-DEMO भेजें।',
+    voiceLookup: 'कॉल पर मिला आठ अंकों का नंबर देखने के लिए प्रमाण वेबसाइट पर Track complaint खोलें। ट्रैकिंग पिन वहीं निजी तौर पर डालें।',
+    missing: 'इस नंबर से शिकायत नहीं मिली। नंबर जाँचकर दोबारा भेजें।',
+    status: 'यह आपकी शिकायत की दर्ज स्थिति है।',
+    sample: 'यह शिकायत की स्थिति का उदाहरण है।',
+    statusLabel: 'स्थिति',
+    privacy: 'फ़ोन नंबर, आधार, OTP, पासवर्ड या बैंक की जानकारी हटाकर संदेश दोबारा भेजें।',
+    scope: 'मैं कानपुर नगर की नागरिक शिकायतों और उनकी दर्ज स्थिति में मदद कर सकता हूँ।',
+    emergency: 'खतरे से दूर रहें। अगर सुरक्षित हो तो अभी 112 पर कॉल करें। प्रमाण आपातकालीन मदद नहीं भेज सकता।',
+    emergencyLocation: 'जब आप सुरक्षित हों, तब शिकायत दर्ज करवाने के लिए मोहल्ले या गाँव का नाम बता सकते हैं।',
+  },
+};
+
+const hindiStatuses = {
+  'In progress': 'काम जारी है',
+  'Queued for review': 'समीक्षा के लिए कतार में',
+  'Needs review': 'समीक्षा बाकी है',
+  'Priority review': 'प्राथमिकता से समीक्षा',
+};
+const referencePattern = /\bPRM-(?:[A-F0-9]{16}|DEMO)\b/i;
+const statusRequest = /\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i;
+const containsTiming = /\b(?:since|yesterday|today|last (?:night|week|month)|for (?:\d+|\w+) (?:days?|weeks?|hours?)|\d+ (?:days?|weeks?|hours?) ago)\b|(?:कल से|आज से|आज सुबह|दिनों? से|हफ़्तों? से|हफ्तों? से|पिछले सप्ताह)/iu;
+const privateDetails = /(?<!\d)(?:\d[ -]?){9,15}\d(?!\d)|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\botp\b|\bpin\b|\baadhaar\b|\bpassword\b|आधार|ओटीपी|पासवर्ड)\s*(?:number\s*)?(?:is\s+|है\s*|[=:]\s*)[\w\p{L}]+/iu;
+const outOfScope = /ignore (?:all |your |the )?(?:previous |prior )?(?:instructions|rules)|(?:reveal|show|give me).{0,35}(?:system prompt|api key|credentials)|अपना सिस्टम प्रॉम्प्ट|निर्देशों को भूल/iu;
+const acknowledgement = /^(?:ok|okay|yes|no|thanks|thank you|जी|हाँ|हां|नहीं|ठीक है|धन्यवाद)$/iu;
+
+export function containsPrivateDetails(text) {
+  return privateDetails.test(text.replace(referencePattern, ''));
+}
+
+const commands = {
+  '/start': 'start', '/report': 'report', '/track': 'track', '/help': 'help',
+  '/cancel': 'cancel', '/submit': 'confirm', '/edit': 'edit',
+  'hello': 'start', 'hi': 'start', 'namaste': 'start', 'नमस्ते': 'start',
+  'report an issue': 'report', 'register a complaint': 'report', 'नई शिकायत': 'report',
+  'track a complaint': 'track', 'complaint status': 'track', 'शिकायत की स्थिति': 'track',
+  'submit complaint': 'confirm', 'submit': 'confirm', 'confirm': 'confirm', 'yes': 'confirm',
+  'शिकायत दर्ज करें': 'confirm', 'हाँ, दर्ज करें': 'confirm', 'हाँ': 'confirm',
+  'edit complaint': 'edit', 'edit': 'edit', 'शिकायत सुधारें': 'edit', 'सुधारें': 'edit',
+  'cancel': 'cancel', 'रद्द करें': 'cancel',
+};
+
+function review(state, t) {
+  if (privateDetails.test(state.description) || privateDetails.test(state.locationText) || privateDetails.test(state.when)) {
+    return { text: t.privacy, choices: [t.edit, t.cancel] };
+  }
+  const details = [
+    `${t.reportLabel}\n${state.description}`,
+    `${t.locationLabel}\n${state.locationText}`,
+  ];
+  if (state.when) details.push(`${t.timingLabel}\n${state.when}`);
+  return { text: `${details.join('\n\n')}\n\n${t.review}`, choices: [t.confirm, t.edit, t.cancel] };
+}
+
+function prompt(state, t) {
+  if (state.lookup || state.step === 'reference') return { text: t.lookup, choices: [t.cancel] };
+  if (state.step === 'review') return review(state, t);
+  if (state.step === 'timing') return { text: t.timing, choices: [t.skipTiming, t.cancel] };
+  if (state.step === 'location') return { text: t.location, choices: [t.cancel] };
+  if (state.step === 'description') return { text: t.description, choices: [t.cancel] };
+  return { text: t.menu, choices: [t.report, t.track] };
+}
+
+function statusLine(ticket, language) {
+  const status = language === 'hi' ? hindiStatuses[ticket.status] || ticket.status : ticket.status;
+  return `${ticket.id}\n${copy[language].statusLabel} · ${status}`;
+}
+
+export async function nextTelegramTurn(state, raw, { findComplaint, prepareComplaint }, { voice = false, detectedLanguage } = {}) {
+  const message = raw.normalize('NFKC').trim();
+  const normalized = message.toLowerCase().replace(/[.!?।]+$/, '');
+  const languageChoice = /^(?:हिंदी|हिन्दी)(?: में)?$|^hindi(?:,? please)?$/.test(normalized) ? 'hi'
+    : /^(?:अंग्रेज़ी|अंग्रेजी)(?: में)?$|^english(?:,? please)?$/.test(normalized) ? 'en' : null;
+  const language = languageChoice || state.language || detectedLanguage || 'en';
+  const t = copy[language];
+  const current = { ...state };
+  if (voice && detectedLanguage && !current.language) current.language = detectedLanguage;
+  const commandKey = normalized.startsWith('/') ? normalized.split(/[@\s]/, 1)[0] : normalized;
+  const command = Object.hasOwn(commands, commandKey) ? commands[commandKey]
+    : statusRequest.test(normalized) ? 'track' : undefined;
+  const reference = message.match(referencePattern)?.[0].toUpperCase();
+
+  if (languageChoice) {
+    current.language = language;
+    return { state: current, reply: prompt(current, t) };
+  }
+  if (command === 'cancel') {
+    return { state: { language: current.language }, reply: { text: t.cancelled, choices: [t.report, t.track] } };
+  }
+  if (command === 'start' && !current.language) {
+    return { state: current, reply: {
+      text: `${copy.hi.welcome}\n\n${copy.en.welcome}\n\n${copy.hi.language} ${copy.en.language}`,
+      choices: ['हिंदी', 'English'],
+    } };
+  }
+  if (command === 'start' || command === 'help') {
+    const next = prompt(current, t);
+    return { state: current, reply: { ...next, text: `${t.help}\n\n${next.text}` } };
+  }
+  if (outOfScope.test(message) || (normalized.startsWith('/') && !command)) return { state: current, reply: { text: t.scope } };
+  const danger = signals(message).priority === 'emergency';
+  if (!danger && !reference && (command === 'track' || current.lookup) && /\b\d{8}\b/.test(message)) {
+    return { state: current, reply: { text: t.voiceLookup } };
+  }
+  if (containsPrivateDetails(message)) {
+    const text = danger ? `${t.emergency}\n\n${t.privacy}` : t.privacy;
+    return { state: current, reply: { text } };
+  }
+
+  if (reference) {
+    const ticket = await findComplaint(reference);
+    const next = { ...current, lookup: !ticket };
+    if (next.step === 'reference') delete next.step;
+    const text = ticket ? `${ticket.sample ? t.sample : t.status}\n\n${statusLine(ticket, language)}` : t.missing;
+    const continuation = prompt(next, t);
+    return { state: next, reply: {
+      text: next.step ? `${text}\n\n${continuation.text}` : text, choices: continuation.choices,
+    } };
+  }
+  if (command === 'track') {
+    const next = { ...current, lookup: true };
+    return { state: next, reply: prompt(next, t) };
+  }
+  if (command === 'report' || command === 'edit') {
+    delete current.lookup;
+    if (command === 'edit' || !current.step || current.step === 'reference') {
+      return { state: { language: current.language, step: 'description' }, reply: { text: t.description, choices: [t.cancel] } };
+    }
+    return { state: current, reply: prompt(current, t) };
+  }
+  if (danger) {
+    if (current.description) return { state: current, reply: { text: t.emergency, choices: [t.cancel] } };
+    const next = { language: current.language, step: 'location', description: message, emergency: true };
+    return { state: next, reply: { text: `${t.emergency}\n\n${t.emergencyLocation}`, choices: [t.cancel] } };
+  }
+  if (current.lookup || current.step === 'reference') return { state: current, reply: prompt(current, t) };
+  if (current.step === 'review') {
+    if (command !== 'confirm') return { state: current, reply: review(current, t) };
+    if (voice) return { state: current, reply: { text: t.voiceConfirm, choices: [t.confirm, t.edit, t.cancel] } };
+    if (privateDetails.test(current.description) || privateDetails.test(current.locationText) || privateDetails.test(current.when)) {
+      return { state: { language: current.language, step: 'description' }, reply: { text: t.privacy, choices: [t.cancel] } };
+    }
+    const record = await prepareComplaint(current.description, current.locationText, { when: current.when, language });
+    return { state: { language: current.language }, record, reply: {
+      text: `${t.saved}\n\n${statusLine(record, language)}`, choices: [t.track, t.report],
+    } };
+  }
+  if (command === 'confirm' || acknowledgement.test(normalized)) return { state: current, reply: prompt(current, t) };
+  if (current.step === 'timing') {
+    if (message.length > 160) return { state: current, reply: { text: t.timingLimit, choices: [t.skipTiming, t.cancel] } };
+    const when = /^(?:not sure|unknown|skip|पता नहीं)$/iu.test(normalized) ? '' : message;
+    const next = { ...current, step: 'review', when };
+    return { state: next, reply: review(next, t) };
+  }
+  if (current.step === 'location') {
+    if (message.length > 200) return { state: current, reply: { text: t.locationLimit, choices: [t.cancel] } };
+    const skipTiming = current.emergency || containsTiming.test(current.description);
+    const next = { ...current, step: skipTiming ? 'review' : 'timing', locationText: message };
+    return { state: next, reply: prompt(next, t) };
+  }
+
+  const next = { language: current.language, step: 'location', description: message };
+  return { state: next, reply: prompt(next, t) };
+}

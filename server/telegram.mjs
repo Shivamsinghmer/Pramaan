@@ -1,0 +1,166 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { savedTurn, sendTurn } from './complaints.mjs';
+import { speechToTextConfigured, transcribeSpeech } from './sarvam-stt.mjs';
+
+const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+const username = (process.env.TELEGRAM_BOT_USERNAME?.trim() || 'PramaanBBot').replace(/^@/, '');
+export const telegramMode = process.env.TELEGRAM_MODE || (process.env.TELEGRAM_WEBHOOK_SECRET ? 'webhook' : 'polling');
+const configured = /^\d+:[a-z\d_-]{20,}$/i.test(token || '') && /^[a-z_\d]{5,32}$/i.test(username || '');
+export const telegramLink = configured && (telegramMode === 'polling' ||
+  (telegramMode === 'webhook' && process.env.TELEGRAM_WEBHOOK_SECRET)) ? 'https://t.me/' + username : null;
+
+const maxAudioBytes = 4 * 1024 * 1024;
+const formats = /\.(ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/i;
+const voiceLimit = 'Please send an audio note of up to 30 seconds and 4 MB, or type your reply. 30 सेकंड और 4 MB तक का ऑडियो भेजें या लिखकर जवाब दें।';
+const voiceUnavailable = 'Voice transcription is unavailable right now. Please type your reply. अभी ऑडियो को टेक्स्ट में बदलना उपलब्ध नहीं है। कृपया लिखकर जवाब दें।';
+const voiceUnclear = 'I couldn’t hear clear speech. Try a shorter recording or type your reply. आवाज़ साफ़ नहीं थी। छोटा ऑडियो भेजें या लिखकर जवाब दें।';
+
+function telegramMessage(chatId, { text, choices }) {
+  return {
+    chat_id: chatId,
+    text,
+    protect_content: true,
+    ...(choices ? {
+      reply_markup: { keyboard: choices.map(text => [{ text }]), resize_keyboard: true, one_time_keyboard: true },
+    } : {}),
+  };
+}
+
+async function downloadAudio(fileId, signal) {
+  const { file_path: path, file_size: size } = await telegramApi('getFile', { file_id: fileId }, signal);
+  if (size > maxAudioBytes) return null;
+  if (typeof path !== 'string' || !/^[\w./-]+$/.test(path) ||
+      path.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('Invalid media path.');
+  const extension = path.match(formats)?.[1]?.toLowerCase();
+  if (!extension) throw Object.assign(new Error('Unsupported audio format.'), { status: 415 });
+
+  const response = await fetch(`https://api.telegram.org/file/bot${token}/${path}`, { redirect: 'error', signal });
+  if (!response.ok || !response.body) throw new Error('Voice download failed.');
+  if (Number(response.headers.get('content-length')) > maxAudioBytes) {
+    await response.body.cancel();
+    return null;
+  }
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.length;
+    if (bytes > maxAudioBytes) return null;
+    chunks.push(chunk);
+  }
+  return { audio: Buffer.concat(chunks, bytes), filename: 'telegram.' + (extension === 'oga' ? 'ogg' : extension) };
+}
+
+const pendingVoiceUpdates = new Map();
+async function voiceTurn(media, session, id) {
+  const existing = await savedTurn(session, id);
+  if (existing) return existing;
+  if (media.duration > 30 || media.file_size > maxAudioBytes) return { text: voiceLimit };
+  if (!speechToTextConfigured) return { text: voiceUnavailable };
+
+  let transcript;
+  try {
+    const signal = AbortSignal.timeout(25_000);
+    const file = await downloadAudio(media.file_id, signal);
+    if (!file) return { text: voiceLimit };
+    transcript = await transcribeSpeech(file.audio, file.filename, signal);
+  } catch (error) {
+    if ([400, 413, 415, 422].includes(error.status)) return { text: voiceUnclear };
+    if (error.status) console.warn(`Telegram speech transcription failed (HTTP ${error.status}).`);
+    return { text: voiceUnavailable };
+  }
+  if (!transcript.text) return { text: voiceUnclear };
+  if (transcript.text.length > 1500) return { text: voiceLimit };
+  return sendTurn(session, id, transcript.text, undefined, { voice: true, detectedLanguage: transcript.language });
+}
+
+export async function telegramResponse(update) {
+  const { chat, text, voice, audio, document } = update.message || {};
+  if (chat?.type !== 'private' || !Number.isSafeInteger(chat.id) || !Number.isSafeInteger(update.update_id)) return null;
+  const session = 'telegram:' + chat.id;
+  const id = String(update.update_id);
+  const media = voice || audio ||
+    (formats.test(document?.file_name || '') && /^(?:audio\/|application\/(?:ogg|octet-stream)$)/i
+      .test(document.mime_type || 'application/octet-stream') ? document : null);
+  if (media?.file_id) {
+    const key = session + ':' + id;
+    let pending = pendingVoiceUpdates.get(key);
+    if (!pending) {
+      pending = voiceTurn(media, session, id).finally(() => pendingVoiceUpdates.delete(key));
+      pendingVoiceUpdates.set(key, pending);
+    }
+    return telegramMessage(chat.id, await pending);
+  }
+  if (typeof text !== 'string' || !text.trim()) return null;
+  if (text.length > 1500) return telegramMessage(chat.id, { text: 'Please shorten your message to 1,500 characters.' });
+  const reply = await sendTurn(session, id, text);
+  if (speechToTextConfigured && /^\/start(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
+    return telegramMessage(chat.id, {
+      ...reply,
+      text: `${reply.text}\n\nYou can send a Hindi or English voice note up to 30 seconds. Sarvam transcribes it.\nआप 30 सेकंड तक का हिंदी या अंग्रेज़ी ऑडियो भेज सकते हैं। Sarvam उसे टेक्स्ट में बदलता है।`,
+    });
+  }
+  return telegramMessage(chat.id, reply);
+}
+
+async function telegramApi(method, payload, signal, timeout = 10_000) {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+  });
+  const body = await response.json();
+  if (!response.ok || !body.ok) {
+    const code = Number(body.error_code) || response.status;
+    throw Object.assign(new Error(`Telegram ${method} failed (HTTP ${code}).`), {
+      code, retryAfter: Math.min(60, Math.max(2, Number(body.parameters?.retry_after) || 2)),
+    });
+  }
+  return body.result;
+}
+
+export async function runTelegram(signal) {
+  if (!telegramLink || telegramMode !== 'polling') return;
+  let offset;
+  let verified = false;
+  while (!signal.aborted) {
+    try {
+      if (!verified) {
+        const bot = await telegramApi('getMe', {}, signal);
+        if (!bot.is_bot || bot.username?.toLowerCase() !== username.toLowerCase()) {
+          console.error('The Telegram token belongs to a different bot. Check TELEGRAM_BOT_USERNAME.');
+          return;
+        }
+        const hook = await telegramApi('getWebhookInfo', {}, signal);
+        if (hook.url) {
+          console.error('This Telegram bot already has a webhook. Use webhook mode or remove the existing webhook before polling.');
+          return;
+        }
+        verified = true;
+        console.log(`Telegram @${bot.username} is polling for private messages.`);
+      }
+      const updates = await telegramApi('getUpdates', { offset, timeout: 25, allowed_updates: ['message'] }, signal, 35_000);
+      for (const update of updates) {
+        const reply = await telegramResponse(update);
+        if (reply) {
+          try {
+            await telegramApi('sendMessage', reply, signal);
+          } catch (error) {
+            if (![400, 403].includes(error.code)) throw error;
+            console.warn('Telegram rejected a reply to a private chat.');
+          }
+        }
+        offset = update.update_id + 1;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if ([401, 403, 404, 409].includes(error.code)) {
+        console.error(error.message);
+        return;
+      }
+      console.warn(error.code ? error.message : 'Telegram polling could not complete. Retrying.');
+      await delay((error.retryAfter || 2) * 1000, undefined, { signal }).catch(() => {});
+    }
+  }
+}
