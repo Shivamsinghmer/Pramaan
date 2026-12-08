@@ -184,7 +184,7 @@ function Dashboard({ data, send, busy }) {
       <div><small>KANPUR NAGAR · {user.head?'DISTRICT HEAD':'OFFICER'} · {user.id}</small>
         <h1>{user.head?'District overview':desks[user.desk]}</h1></div>
       <div className="desk-tools">
-        {user.demo&&<span className="demo-flag">Demo workspace · Sample cases only</span>}
+        {user.demo&&<span className="demo-flag">{user.judge?'Demo · Sample cases in this tab only':'Demo workspace · Sample cases only'}</span>}
         <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
       </div>
     </div>
@@ -309,7 +309,7 @@ function DemoKeys({entries,selected,choose,busy}) {
   const matches=entries.filter(({label,key})=>(label+' '+key).toLowerCase().includes(filter.trim().toLowerCase()));
   return <aside className="demo-keys" aria-label="Demo access keys">
     <div className="key-directory-title"><h2>Demo access keys</h2><span>{entries.length}</span></div>
-    <p>Choose a desk to fill in its demo key.</p>
+    <p>Choose a desk, then select Open workspace.</p>
     <div className="desk-filter"><Search size={17}/><input type="search" aria-label="Find a demo desk" placeholder="Search desks or keys" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
     <div className="demo-key-list">
       {matches.map(({label,key})=><button type="button" key={key} disabled={busy} aria-pressed={selected===key} onClick={()=>choose(key)}>
@@ -322,6 +322,16 @@ function DemoKeys({entries,selected,choose,busy}) {
 
 export default function Staff() {
   const key = useRef('');
+  const sampleSession = useRef('');
+  function sampleId() {
+    if (!sampleSession.current) {
+      try {
+        sampleSession.current=sessionStorage.getItem('pramaan-demo-session') || crypto.randomUUID();
+        sessionStorage.setItem('pramaan-demo-session',sampleSession.current);
+      } catch { sampleSession.current=crypto.randomUUID(); }
+    }
+    return sampleSession.current;
+  }
   const [demo, setDemo] = useState(false);
   const [data,setData] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -331,7 +341,7 @@ export default function Staff() {
     if (busy) return false;
     setBusy(true); setNotice(null);
     try {
-      const response = await fetch('/api/staff',{method:'POST',headers:{'X-Pramaan-Workspace':useDemo?'demo':'live',Authorization:'Bearer '+key.current,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const response = await fetch('/api/staff',{method:'POST',headers:{...(useDemo && /^DEMO-\d+$/i.test(key.current)?{'X-Pramaan-Demo-Session':sampleId()}:{}),'X-Pramaan-Workspace':useDemo?'demo':'live',Authorization:'Bearer '+key.current,'Content-Type':'application/json'},body:JSON.stringify(body)});
       const result = await response.json();
       if (!response.ok) {
         if ([401,403,503].includes(response.status)) logout();
@@ -349,7 +359,6 @@ export default function Staff() {
   const [selected,setSelected]=useState('');
   const field=useRef(null);
   useEffect(()=>{
-    if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
     const controller=new AbortController();
     fetch('/api/staff/demo-keys',{signal:controller.signal}).then(r=>r.ok?r.json():[])
       .then(rows=>{if(Array.isArray(rows))setEntries(rows)}).catch(()=>{});

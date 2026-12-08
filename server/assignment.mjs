@@ -49,12 +49,14 @@ export function distribute(cases,roster,now=Date.now()) {
 
 // This lock serializes placement, including transfers and concurrent multi-channel filings.
 // The assignment table is separate so a sweep never overwrites new evidence or feedback.
-export async function allocate(tx) {
-  if (!process.env.PRAMAAN_STAFF) return [];
-  let roster;
-  try { roster=JSON.parse(process.env.PRAMAAN_STAFF); } catch { return []; }
-  if (!Array.isArray(roster)) return [];
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:placement'))");
+export async function allocate(tx, sampleRoster) {
+  let roster = sampleRoster;
+  if (!roster) {
+    if (!process.env.PRAMAAN_STAFF) return [];
+    try { roster=JSON.parse(process.env.PRAMAAN_STAFF); } catch { return []; }
+    if (!Array.isArray(roster)) return [];
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:placement'))");
+  }
   const {rows}=await tx.query(`SELECT c.id,c.data,a.officer FROM pramaan_complaints c
     LEFT JOIN pramaan_assignments a ON a.complaint=c.id`);
   const {officers,changes}=distribute(rows,roster);

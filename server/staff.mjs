@@ -1,5 +1,6 @@
 import {eligibleDescription,translateDescription} from './translation.mjs';
 import { demoReport, demoTranslations } from './demo-cases.mjs';
+import { judgeRoster, withJudgeSession } from './judge-demo.mjs';
 import {openMobile} from './callback-contact.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -34,8 +35,9 @@ function reject(status, message) {
   throw Object.assign(new Error(message), { status });
 }
 
-// High-entropy access keys are issued per staff member. Only their digests are configured.
+// The public directory never derives identities or keys from staff credentials.
 export function demoDirectory(localPreview = false) {
+  if (process.env.PRAMAAN_JUDGE_DEMO === '1') return judgeRoster;
   if (!localPreview || process.env.VERCEL || process.env.DATABASE_URL?.trim() || !process.env.PRAMAAN_STAFF) return [];
   const roster = JSON.parse(process.env.PRAMAAN_STAFF).filter(p=>p.active!==false && (p.desk==='head'||Object.hasOwn(desks,p.desk)));
   const count = new Map();
@@ -48,14 +50,14 @@ export function demoDirectory(localPreview = false) {
 }
 
 function authenticate(headers, localPreview) {
-  if (!process.env.PRAMAAN_STAFF) reject(503, 'Staff access has not been configured.');
   const site = headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') reject(403, 'Open the staff portal directly.');
   const alias = /^Bearer (DEMO-\d+)$/i.exec(headers.get('authorization'))?.[1];
   if (alias && headers.get('x-pramaan-workspace')==='demo') {
     const match = demoDirectory(localPreview).find(entry=>entry.key===alias.toUpperCase());
-    if (match) return { id:match.id, desk:match.desk, head:match.desk==='head', sampleAccess:true };
+    if (match) return { id:match.id, desk:match.desk, head:match.desk==='head', sampleAccess:true, judge:process.env.PRAMAAN_JUDGE_DEMO === '1' };
   }
+  if (!process.env.PRAMAAN_STAFF) reject(503, 'Staff access has not been configured.');
   const key = /^Bearer ([\w-]{32,100})$/.exec(headers.get('authorization'))?.[1];
   const digest = key && createHash('sha256').update(key).digest('hex');
   const roster = JSON.parse(process.env.PRAMAAN_STAFF);
@@ -68,7 +70,7 @@ function authenticate(headers, localPreview) {
 
 async function dashboard(tx, user) {
   const label = desks[user.desk] ?? null;
-  const loads=await allocate(tx);
+  const loads=await allocate(tx, user.judge ? judgeRoster : undefined);
   const { rows } = await tx.query(`SELECT c.id,c.data,a.officer FROM pramaan_complaints c
     LEFT JOIN pramaan_assignments a ON a.complaint=c.id
     WHERE $1::text IS NULL OR (data->>'desk'=$1 AND a.officer=$2)`, [label,user.id]);
@@ -183,8 +185,8 @@ export async function staffAction(headers, body, localPreview = false) {
     if((await authorizedReport()).description!==report.description) reject(409,'The report changed. Refresh before translating.');
     return {target,translation};
   }
-  return store.transaction(async tx => {
-    if (demo) await openDemo(tx);
+  const run = async tx => {
+    if (demo && !user.judge) await openDemo(tx);
     if (input.data.action==='simulate') {
       if (!demo || !user.head) reject(403,'Simulation is only available at the district demo desk.');
       await simulateReply(tx,input.data);
@@ -218,5 +220,11 @@ export async function staffAction(headers, body, localPreview = false) {
     }
     if (input.data.action !== 'load') await change(tx,user,input.data);
     return dashboard(tx,user);
-  });
+  };
+  if (user.judge) {
+    const session = z.uuid().safeParse(headers.get('x-pramaan-demo-session'));
+    if (!demo || !session.success) reject(400,'Open the demo from the officer sign-in page.');
+    return withJudgeSession(session.data, input.data.action, run);
+  }
+  return store.transaction(run);
 }

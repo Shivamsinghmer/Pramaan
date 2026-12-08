@@ -69,6 +69,12 @@ export async function createCaseTables(tx) {
 async function initializeSchema(tx) {
   await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:schema'))");
   await createCaseTables(tx);
+  if (process.env.PRAMAAN_JUDGE_DEMO === '1') {
+    await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_judge_sessions (
+      session_id uuid PRIMARY KEY, snapshot jsonb NOT NULL, expires timestamptz NOT NULL
+    )`);
+    await tx.query('CREATE INDEX IF NOT EXISTS pramaan_judge_expiry ON pramaan_judge_sessions(expires)');
+  }
   await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_inbox_owner ON pramaan_complaints ((data->>'owner'))`);
   await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_follow_due ON pramaan_complaints
     (((data->'follow'->>'next')::bigint)) WHERE data ? 'follow'`);

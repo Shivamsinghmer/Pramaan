@@ -137,6 +137,10 @@ export async function openDemo(tx) {
   await tx.query('CREATE SCHEMA IF NOT EXISTS pramaan_demo');
   await createCaseTables(tx);
   const {rows,requests}=fixtures(JSON.parse(process.env.PRAMAAN_STAFF));
+  await populateDemo(tx,rows,requests);
+}
+
+export async function populateDemo(tx,rows,requests) {
   const batch=[JSON.stringify(rows)];
   await tx.query('INSERT INTO pramaan_complaints SELECT id,data FROM jsonb_to_recordset($1::jsonb) AS r(id text,data jsonb)',batch);
   await tx.query(`INSERT INTO pramaan_assignments(complaint,officer,assigned)
@@ -145,6 +149,7 @@ export async function openDemo(tx) {
   // Clearly fictional placeholder, never a claim of real-world completion.
   const sample = await sharp({text:{text:'DEMO ONLY\nSample completion attachment',align:'center',dpi:160}}).flatten({background:'#f1efff'}).extend({top:50,bottom:50,left:50,right:50,background:'#f1efff'}).jpeg().toBuffer();
   await tx.query("INSERT INTO pramaan_evidence SELECT id,$1::bytea FROM pramaan_requests WHERE proposed='Awaiting confirmation'",[sample]);
+  return sample;
 }
 
 export async function simulateReply(tx,{complaint,code,count,value}) {
