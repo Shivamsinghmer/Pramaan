@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Phone, PhoneOff } from 'lucide-react';
 import { manageCallAudio } from './sarvam-audio.mjs';
+import { checkFiling, receiptGuard } from './voice-filing.mjs';
 
 const statusLabels = {
   connecting: 'Connecting to Sarvam…',
@@ -11,20 +12,25 @@ const statusLabels = {
   speaking: 'Pramaan is speaking…',
   finishing: 'Playing the end of the call…',
 };
-const callEndedNotice = 'Call ended. Keep your tracking number and PIN if Pramaan gave you both. You can also register or track a complaint in web chat.';
+const callEndedNotice = 'Call ended.';
+const unverified = 'शिकायत दर्ज होने की पुष्टि नहीं हुई। इस कॉल के नंबर पर भरोसा न करें। Web chat में स्थिति जाँचें। Filing unverified. Check the status in web chat before trying again.';
+const verified = 'शिकायत दर्ज हो गई है। अपना नंबर और पिन सुरक्षित रखें। Complaint saved. Keep your tracking number and PIN private.';
 const interruptedNotice = 'The call connection closed. Start a new call or continue in web chat.';
 const greeting = 'नमस्ते, मैं प्रमाण हूँ, कानपुर नगर का शिकायत सहायक। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
 
 export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);
+  const lastCall = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');
   const [notice, setNotice] = useState('');
   const [lines, setLines] = useState([]);
+  const [filing, setFiling] = useState('');
 
   useEffect(() => () => {
     const active = session.current;
     session.current = null;
+    active?.guard?.dispose();
     void active?.agent?.stop().catch(() => {});
   }, []);
 
@@ -39,8 +45,10 @@ export default function SarvamCall({ config, onActiveChange }) {
       return;
     }
     const call = {};
+    lastCall.current = null;
     session.current = call;
     setLines([]);
+    setFiling('');
     setNotice('');
     setStatus('connecting');
     onActiveChange(true);
@@ -49,6 +57,21 @@ export default function SarvamCall({ config, onActiveChange }) {
       const { ConversationAgent, BrowserAudioInterface, InteractionType } = await import('sarvam-conv-ai-sdk/browser');
       if (session.current !== call) return;
       const audio = manageCallAudio(new BrowserAudioInterface());
+      const guard = receiptGuard(async () => {
+        setFiling('शिकायत जाँच रहे हैं… Checking the saved complaint…');
+        const saved = await checkFiling(call.agent.getInteractionId());
+        if (saved && session.current === call) setFiling(verified);
+        return saved;
+      }, () => {
+        if (session.current !== call) return;
+        audio.interrupt();
+        setFiling(unverified);
+        end(callEndedNotice);
+      });
+      const play = audio.output.bind(audio);
+      audio.output = async (pcm, rate) => {
+        if (await guard.playable() && session.current === call) await play(pcm, rate);
+      };
       const startAudio = audio.start.bind(audio);
       audio.start = async callback => {
         try {
@@ -76,13 +99,19 @@ export default function SarvamCall({ config, onActiveChange }) {
           output_sample_rate: 16000,
         },
         audioInterface: audio,
+        audioCallback: message => {
+          if (message.status === 'completed' && session.current === call && !call.finishing) setStatus('listening');
+        },
         stateCallback: state => {
           if (session.current !== call || call.finishing) return;
           if (state === 'error') finish(interruptedNotice);
           else if (state in statusLabels) setStatus(state);
         },
-        transcriptCallback: ({ role, content }) => {
-          if (session.current === call && content) setLines(items => [...items, { role, content }]);
+        transcriptCallback: async ({ role, content }) => {
+          if (session.current !== call || !content) return;
+          if (role === 'user') guard.callerTurn();
+          else if (!(await guard.allow(content))) return;
+          if (session.current === call) setLines(items => [...items, { role, content }]);
         },
         endCallback: () => finish(callEndedNotice),
       });
@@ -90,10 +119,12 @@ export default function SarvamCall({ config, onActiveChange }) {
         if (session.current !== call || call.finishing) return;
         call.finishing = true;
         setStatus('finishing');
+        if (!(await guard.playable())) return;
         await audio.finishPlayback();
         if (session.current === call) end(message);
       }
       call.agent = agent;
+      call.guard = guard;
       await agent.start();
       if (session.current !== call) return await agent.stop();
       const connected = await agent.waitForConnect(12);
@@ -110,11 +141,25 @@ export default function SarvamCall({ config, onActiveChange }) {
 
   function end(message) {
     const active = session.current;
+    if (!active) return;
+    const interactionId = active.agent?.getInteractionId();
+    active.guard?.dispose();
     session.current = null;
     setStatus('idle');
     setNotice(message);
     onActiveChange(false);
     void active?.agent?.stop().catch(() => {});
+    if (interactionId && !active.guard.saved) {
+      const finished = active;
+      lastCall.current = finished;
+      void checkFiling(interactionId).then(saved => {
+        if (lastCall.current !== finished) return;
+        setFiling(previous => saved ? verified : previous === unverified ? previous :
+          'इस कॉल से कोई नई शिकायत दर्ज नहीं हुई। No new complaint was saved during this call.');
+      }).catch(() => {
+        if (lastCall.current === finished) setFiling(unverified);
+      });
+    }
   }
 
   return <div>
@@ -125,6 +170,7 @@ export default function SarvamCall({ config, onActiveChange }) {
       </div>)}
     </div>}
     <p role="status">{statusLabels[status] || notice}</p>
+    {filing && <p role="status"><strong>{filing}</strong></p>}
     {status === 'idle'
       ? <button className="primary" onClick={start}><Phone size={16} /> Start Sarvam call</button>
       : <button className="primary" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> End call</button>}

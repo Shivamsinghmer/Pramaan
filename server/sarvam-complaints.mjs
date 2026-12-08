@@ -129,5 +129,6 @@ export async function sarvamComplaintResponse(action, body) {
   });
   const pin=voiceComplaintPin(reference);
   const ticket=await voiceComplaintUpdate(reference,pin);
-  return { status: 200, data: { reference, pin, estimatedCompletion:ticket?.dueAt || '' } };
+  if (!ticket) return { status: 503, data: { error: 'Filing could not be verified. Do not announce a receipt.' } };
+  return { status: 200, data: { reference, pin, estimatedCompletion:ticket.dueAt || '' } };
 }

@@ -84,8 +84,14 @@ export async function registerVoiceComplaint(interactionId, description, locatio
   return db.transaction(async tx => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pramaan:voice:' + interactionId]);
     const { rows: [existing] } = await tx.query(
-      'SELECT reference FROM pramaan_voice_receipts WHERE interaction_id = $1', [interactionId]);
-    if (existing) return existing.reference;
+      `SELECT v.reference,c.data FROM pramaan_voice_receipts v
+       JOIN pramaan_complaints c ON c.id=v.complaint_id WHERE v.interaction_id=$1`, [interactionId]);
+    if (existing) {
+      // Only replay the same confirmed submission. Never give a different report an old PIN.
+      if (existing.data.description !== description || existing.data.locationText !== location ||
+          !recentVoiceRecord(existing.data)) throw Object.assign(new Error('This call already filed another report.'), {status:409});
+      return existing.reference;
+    }
 
     const record = await prepareComplaint(description, location, input);
     await insertComplaint(tx, record);
@@ -100,6 +106,19 @@ export async function registerVoiceComplaint(interactionId, description, locatio
 }
 
 export const voiceDigits = /^\d{8}$/;
+
+// Calls last at most 15 minutes. Allow five more for a delayed tool retry.
+function recentVoiceRecord(data) {
+  const age = Date.now() - Date.parse(data.createdAt);
+  return age >= -30_000 && age <= 20 * 60_000;
+}
+
+export async function voiceFilingSaved(interactionId, db = store) {
+  const {rows:[row]} = await db.query(`SELECT c.data->>'createdAt' AS "createdAt"
+    FROM pramaan_voice_receipts v JOIN pramaan_complaints c ON c.id=v.complaint_id
+    WHERE v.interaction_id=$1`, [interactionId]);
+  return Boolean(row && recentVoiceRecord(row));
+}
 
 export function voiceComplaintPin(reference) {
   const key = process.env.PRAMAAN_TRACKING_PIN_KEY;

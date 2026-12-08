@@ -13,6 +13,7 @@ process.env.PRAMAAN_DATA_DIR = dataDir;
 process.env.PRAMAAN_TRACKING_PIN_KEY = randomBytes(32).toString('hex');
 
 const { store } = await import('../server/store.mjs');
+const { serveApi } = await import('../server/api.mjs');
 const { sarvamComplaintResponse } = await import('../server/sarvam-complaints.mjs');
 after(async () => {
   await store.close();
@@ -54,4 +55,21 @@ test('Sarvam filing is idempotent and lookup requires the matching PIN', async (
   assert.equal(verified.data.update, 'Queued for review');
   assert.match(verified.data.lastUpdatedAt, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal((await store.query('SELECT * FROM pramaan_complaints')).rows.length, 1);
+});
+
+test('receipt checks only confirm a committed, recent complaint for this interaction', async () => {
+  const interactionId = 'abcdefgh/20261208-12:00:00-12345678';
+  const check = async id => (await serveApi(new Request('https://pramaan.test/api/sarvam/filing-check', {
+    method:'POST', body:JSON.stringify({interactionId:id}),
+  }))).json();
+  assert.deepEqual(await check(interactionId), {saved:false});
+  const request = {...draft, interactionId, confirmed:true};
+  const {data} = await sarvamComplaintResponse('file',request);
+  assert.deepEqual(await check(interactionId), {saved:true});
+  assert.deepEqual(await check(interactionId + 'x'), {saved:false});
+  await assert.rejects(sarvamComplaintResponse('file',{...request,locationText:'Kakadeo'}), {status:409});
+  await store.query(`UPDATE pramaan_complaints SET data=data || '{"createdAt":"2020-01-01T00:00:00Z"}'
+    WHERE id=(SELECT complaint_id FROM pramaan_voice_receipts WHERE reference=$1)`,[data.reference]);
+  assert.deepEqual(await check(interactionId), {saved:false});
+  await assert.rejects(sarvamComplaintResponse('file',request), {status:409});
 });

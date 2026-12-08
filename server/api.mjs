@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { complaintUpdate, registerComplaint, requestPriority, sendTurn, voiceDigits } from './complaints.mjs';
+import { complaintUpdate, registerComplaint, requestPriority, sendTurn, voiceDigits, voiceFilingSaved } from './complaints.mjs';
 import { createVoiceSession, voiceAgent } from './sarvam.mjs';
 import { sarvamComplaintResponse } from './sarvam-complaints.mjs';
 import { speechToTextConfigured } from './sarvam-stt.mjs';
@@ -131,6 +131,14 @@ export async function serveApi(request) {
       telegramVoiceNotes: Boolean(telegramLink && speechToTextConfigured),
       telegramReceipts,
     });
+    if (method === 'POST' && pathname === '/api/sarvam/filing-check') {
+      const site = request.headers.get('sec-fetch-site');
+      if (site && site !== 'same-origin') throw fail(403, 'Open Pramaan to check a call.');
+      const { interactionId } = await getBody(request, 512);
+      if (typeof interactionId !== 'string' || !/^[\w:/.-]{20,200}$/.test(interactionId)) throw fail(400, 'Invalid call identifier.');
+      // This endpoint cannot recover a PIN, tracking number, or resident details.
+      return json(200, { saved: await voiceFilingSaved(interactionId) });
+    }
     if (method === 'GET' && pathname.startsWith('/api/sarvam/')) {
       const { status, data } = await createVoiceSession(url, Object.fromEntries(request.headers));
       return json(status, data);
