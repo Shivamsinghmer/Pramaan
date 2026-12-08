@@ -73,3 +73,30 @@ test('receipt checks only confirm a committed, recent complaint for this interac
   assert.deepEqual(await check(interactionId), {saved:false});
   await assert.rejects(sarvamComplaintResponse('file',request), {status:409});
 });
+
+test('an interrupted Hindi filing retried in English recovers the original committed receipt once', async () => {
+  const original = { interactionId:'call-translated', confirmed:true, language:'hi',
+    description:'एक हफ्ते से पानी की सप्लाई नहीं आ रही है।',
+    locationText:'दबौली, कानपुर, दुर्गा मंदिर के सामने वाली गली' };
+  const translated = { ...original, language:'en', description:'No water supply for a week.',
+    locationText:'Lane opposite Durga Temple, Daboli, Kanpur' };
+  const first = await sarvamComplaintResponse('file',original);
+  assert.equal(first.status,200);
+  assert.deepEqual(await sarvamComplaintResponse('file',translated),first);
+  for (const change of [
+    {locationText:'Lane opposite Durga Temple, Barra, Kanpur'},
+    {locationText:'Lane near Durga Temple, Daboli, Kanpur'},
+    {description:'The street has no electricity.'},
+    {description:'Dirty water is coming from the tap.'},
+    {language:'hi'},
+  ]) await assert.rejects(sarvamComplaintResponse('file',{...translated,...change}),{status:409});
+  const {rows} = await store.query(`SELECT c.data FROM pramaan_voice_receipts v
+    JOIN pramaan_complaints c ON c.id=v.complaint_id WHERE v.interaction_id=$1`,[original.interactionId]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].data.description,original.description);
+  assert.equal(rows[0].data.locationText,original.locationText);
+  await store.query(`UPDATE pramaan_complaints SET data=data || jsonb_build_object('createdAt',$1::text)
+    WHERE id=$2`,[new Date(Date.now()-30_000).toISOString(),rows[0].data.id]);
+  await assert.rejects(sarvamComplaintResponse('file',translated),{status:409});
+  assert.deepEqual(await sarvamComplaintResponse('file',original),first);
+});

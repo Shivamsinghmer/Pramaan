@@ -3,7 +3,8 @@ import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
 import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { signals, triage } from './triage.mjs';
+import { localClassification, signals, triage } from './triage.mjs';
+import { resolvePlace } from './kanpur.mjs';
 import { store } from './store.mjs';
 import { allocate, priorityOf, ranks } from './assignment.mjs';
 import { estimate, schedule, webOwner, save } from './followups.mjs';
@@ -92,6 +93,52 @@ export async function registerComplaint(description, locationText) {
   return publicRecord(record);
 }
 
+// Sarvam may translate the tool arguments when a caller interrupts the reply.
+// Compare the complete site, including landmarks and numbers. Unknown words
+// must match literally. These aliases never influence jurisdiction or routing.
+const siteWords = new Map(Object.entries({
+  'कानपुर':'kanpur', 'दबौली':'daboli', 'दबोली':'daboli', dabauli:'daboli', dabouli:'daboli',
+  'दुर्गा':'durga', 'मंदिर':'temple', mandir:'temple', 'सामने':'opposite', 'पास':'near',
+  'गली':'lane', 'रोड':'road', 'सड़क':'road', 'स्कूल':'school', 'बाजार':'market',
+  'नगर':'nagar', 'पार्क':'park', 'चौराहा':'crossing', 'अस्पताल':'hospital',
+  'के':'', 'की':'', 'वाली':'', 'the':'',
+}));
+function voiceSite(text) {
+  const place = resolvePlace(null, text);
+  if (place?.kind === 'city') return place.id;
+  return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [])
+    .map(word => siteWords.get(word) ?? word).filter(Boolean).sort().join(' ');
+}
+
+// A shared service and address alone cannot distinguish two problems.
+// Only accept translations of recognizable incidents, never a fuzzy match.
+function incident(text) {
+  const patterns = [
+    /(?:dirty|contaminated) water|गंदा पानी|दूषित पानी/iu,
+    /\b(?:no water|without water|water supply (?:has stopped|is off))\b|पानी.{0,20}नहीं (?:आ|मिल)|पानी.{0,18}बंद/iu,
+    /power (?:cut|outage)|no electricity|बिजली.{0,16}(?:नहीं आ|गई|बंद)/iu,
+    /garbage.{0,24}(?:not collected|not been collected)|कूड़ा.{0,18}नहीं उठ/iu,
+    /\bpotholes?\b|गड्ढ/iu,
+    /(?:blocked|clogged) drain|नाल[ीा].{0,10}(?:जाम|बंद)/iu,
+  ];
+  const matches = patterns.filter(pattern => pattern.test(text));
+  return matches.length === 1 ? matches[0].source : null;
+}
+
+function translatedRetry(record, description, location, input) {
+  const age = Date.now() - Date.parse(record.createdAt);
+  if (age < 0 || age > 15_000 || record.language === input.language ||
+      record.sensitive || record.priority === 'emergency' || input.placeId) return false;
+  const issue = incident(description);
+  if (!issue || issue !== incident(record.description)) return false;
+  const risk = signals([description, location, ...Object.values(input.details || {})].join('\n'));
+  const category = localClassification(description);
+  const site = voiceSite(location);
+  return !risk.sensitive && risk.priority === signals(record.description).priority &&
+    category && category === localClassification(record.description) &&
+    site && site === voiceSite(record.locationText);
+}
+
 export async function registerVoiceComplaint(interactionId, description, location, input, db = store) {
   return db.transaction(async tx => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pramaan:voice:' + interactionId]);
@@ -100,8 +147,9 @@ export async function registerVoiceComplaint(interactionId, description, locatio
        JOIN pramaan_complaints c ON c.id=v.complaint_id WHERE v.interaction_id=$1`, [interactionId]);
     if (existing) {
       // Only replay the same confirmed submission. Never give a different report an old PIN.
-      if (existing.data.description !== description || existing.data.locationText !== location ||
-          !recentVoiceRecord(existing.data)) throw Object.assign(new Error('This call already filed another report.'), {status:409});
+      const exact = existing.data.description === description && existing.data.locationText === location;
+      if (!recentVoiceRecord(existing.data) || (!exact && !translatedRetry(existing.data, description, location, input)))
+        throw Object.assign(new Error('This call already filed another report.'), {status:409});
       return existing.reference;
     }
 
@@ -142,8 +190,9 @@ export function voiceComplaintPin(reference) {
 export async function voiceComplaintUpdate(reference, pin, db = store) {
   if (!voiceDigits.test(reference) || !voiceDigits.test(pin) ||
     !timingSafeEqual(Buffer.from(pin), Buffer.from(voiceComplaintPin(reference)))) return null;
-  const { rows: [receipt] } = await db.query('SELECT complaint_id FROM pramaan_voice_receipts WHERE reference = $1', [reference]);
-  return receipt ? complaintUpdate(receipt.complaint_id, db) : null;
+  const { rows: [row] } = await db.query(
+    'SELECT c.data FROM pramaan_voice_receipts v JOIN pramaan_complaints c ON c.id=v.complaint_id WHERE v.reference=$1', [reference]);
+  return row ? publicRecord(row.data) : null;
 }
 
 async function checkVoiceReceipt(db, reference, pin) {
