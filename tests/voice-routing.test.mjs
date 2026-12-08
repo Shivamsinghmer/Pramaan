@@ -45,3 +45,23 @@ test('protect likely phonetic bribe demands without treating ordinary entry as b
     'मेरे पैसे अब तक नहीं मिले।',
   ]) assert.equal(signals(input).sensitive,false,input);
 });
+
+test('automatic speech routing accepts mixed scripts and common Roman Hindi spellings',()=>{
+  for (const [input,category] of [
+    ['Sarkari nal se pani tapak raha hai','water'],
+    ['Kote dar ne rashan card rakh liya','ration'],
+    ['Gaon ki sadak pe gaddha hai','roads'],
+    ['Sarkari shauchalay ka gate band hai','sanitation'],
+    ['Anganbari mein bachchon ka khana band hai','anganwadi'],
+    ['आंगणबाड़ी की छत से बारिश का पानी टपकता है।','anganwadi'],
+    ['कई घरों में गंदा पानी भर गया।','sanitation'],
+    ['प्राथमिक स्कूल की बगल में रशन कार्ड की दुकान बंद है।','ration'],
+    ['Please update the Russian language on this card',null],
+    ['Pull the application from the old file',null],
+    ['Koi billi baithi hai',null],
+  ]) assert.equal(localClassification(input),category,input);
+  assert.equal(signals('Karmachari ne ghus maangi thi').sensitive,true);
+  assert.equal(signals('Karmachari ghar mein ghus gaya').sensitive,false);
+  assert.equal(signals('Kal school khul raha hai').priority,'time-sensitive');
+  assert.equal(signals('कई घरों में गंदा पानी भर गया।').priority,'urgent');
+});

@@ -4,15 +4,15 @@ import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import { categories, desks, resolvePlace, route } from './kanpur.mjs';
 
-import { childCentre, drainage, irrigation, matchText, regionalSignals } from './regional.mjs';
+import { childCentre, drainage, irrigation, matchText, regionalSignals, spokenCentre, spokenSewer } from './regional.mjs';
 
 const terms = {
-  ration: [/\b(?:ration(?:s|ing)?|fair.price|pds|grain|dealer)\b|को[टठ]ेदार|कोटे से|राशन|अनाज|گندم|راشن/giu],
-  water: [/\bpaani\b|\bnal\b|hand.?pump|drink(?:ing)? water|water supply|\btaps?\b|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल(?![ीि])|पानी|पानि|پانی/giu],
-  power: [/\bbijli\b|electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
-  roads: [/pothole|road|bridge|street surface|सड़?क|गड्ढ|पुलिया|पुल(?=\s|$)|सड़क|फुटपाथ|سڑک|پل(?=\s|$)/giu],
+  ration: [/\b(?:ration(?:s|ing)?|fair.price|ra+sh[ai]n|kote?\s*da+r|pds|grain|dealer)\b|को[टठ]ेदार|कोटे से|राशन|राशिन|रशन|अनाज|گندم|راشن/giu],
+  water: [/\bpa+ni(?:ya)?\b|\bnal(?:bandh?)?\b|পানি|પાણી|hand.?pump|drink(?:ing)? water|water supply|\btaps?\b|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल(?![ीि])|पानी|पानि|پانی/giu],
+  power: [/\b(?:bijli|bijlee|bidli|bitli)\b|electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
+  roads: [/pothole|road|bridge|street surface|footpath|\b(?:sa[rd]ak|pul|gaddha|phutpath|putpath)\b|सड़?क|गड्ढ|पुलिया|पुल(?=\s|$)|सड़क|फुटपाथ|سڑک|پل(?=\s|$)/giu],
   anganwadi: [/anganwadi|anganbadi|child centre|आं?गनवा[ड़ड]|आँगनवा[ड़ड]|आंगनब[ाड़ड]+|آنگن/giu],
-  sanitation: [/sewage|sewer|drain|garbage|waste|नाली|सीवर|कचर[ौेा]|कूड[़]?[ाेौो]|शौचालय|मैला|गंदगी|सफाई|\b(?:naali|kachra|kooda|safai)\b|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
+  sanitation: [/sewage|sewer|drain|garbage|waste|septic tank|\bsh(?:au|o)cha?la?(?:y|e)|\bna+li\b|कुड़ेदान|कुरादान|बेतलखाला|नाली|सीवर|कचर[ौेा]|कूड[़]?[ाेौो]|शौचालय|मैला|गंदगी|सफाई|\b(?:naali|kachra|kooda|safai)\b|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
 };
 
 // A public facility may be a landmark. A named bill, document or broken asset
@@ -33,7 +33,7 @@ const otherServices = [
   /(?:पेंशन|पेनशन|पेसन).{0,24}(?:जांच|जाँच|किस्त|सत्यापन)|(?:आवास|मकान).{0,18}(?:किस्त|किश्त)/iu,
   /(?:सींचाई|सिंचाई|सिँचाई) (?:का|की|के) पानी|कारखाने की चिमनी|(?:खतौनी|खसरा).{0,30}दर्ज/iu,
   /बस.{0,26}(?:टिकट|कंडक्टर|किराय)|सरकारी बस बंद|(?:पुस्तकालय|लाइब्रेरी).{0,20}(?:रैंप|रैम्प|रैप)/iu,
-  /(?:हादस|दुर्घटना|गाड़ी.{0,18}[पफ][ंँ]स).{0,64}(?:एम्बुलेंस|एंबुलेंस)|डॉक्टर (?:नहीं आए|गायब|अनुपस्थित)/iu,
+  /(?:हादस|दुर्घटना|गाड़ी.{0,18}(?:[पफ][ंँ]स|घायल)).{0,64}(?:एम्बुलेंस|एंबुलेंस)|डॉक्टर (?:नहीं आए|गायब|अनुपस्थित)/iu,
   /\b(?:pension payment|birth certificate|passport verification|irrigation water|bus fare)\b/iu,
 ];
 
@@ -53,7 +53,14 @@ export function localClassification(value) {
   if (/पानी (?:का|को|के) .{0,10}पाइप.{0,16}जोर से/u.test(text)) return 'water';
   if (/کھلے سے مر.{0,20}پھنس/u.test(text)) return 'sanitation';
   if (/तूरेदान|कूड़ेदान|कूड़ादान|डस्टबिन|dustbin|trash bin/iu.test(text)) return 'sanitation';
-  if (childCentre.test(text)) return 'anganwadi';
+  if (/\b(?:rashan|ration)\s+card\b/iu.test(text) && !/\b(?:bijli|electricity|water)\s+bill\b/iu.test(text)) return 'ration';
+  if (/\b(?:pull? (?:ki|ke|ka)|pulki)\b.{0,22}(?:rail|rel[ia]|railing|toot|tut|gaddh)/iu.test(text)) return 'roads';
+  if (/\b(?:khamb[ae]|khamma)\b.{0,18}(?:karant|bijli|current)/iu.test(text)) return 'power';
+  if (spokenSewer(text) || /(?:घर|मकान).{0,24}ग[ंण]द[ाोे] पानी भर|साफ़? कर.{0,15}गाद/u.test(text)) return 'sanitation';
+  if (/\b(?:manhol|menhol)\w*.{0,50}(?:motorcycle|bike|scooter|gaadi)|\b(?:footpath|put path).{0,20}wheelchair/iu.test(text)) return 'roads';
+  if (/\b(?:ko|ki|ke)?taar?\b.{0,20}tu+t|\b(?:ko|ki|ke)?ta+r\b.{0,36}karant/iu.test(text) && /\b(?:bijli|billi|bidli|karant\w*)\b/iu.test(text)) return 'power';
+  if (/n[ae]l(?:ga|la)\w*.{0,22}karmachari/iu.test(text)) return 'water';
+  if (childCentre.test(text) || spokenCentre(text)) return 'anganwadi';
   if (drainage.test(text) && /पानी|پانی|road|सड़क|سڑک/iu.test(text)) return 'sanitation';
   const [first,second] = score;
   return first[1] && first[1] > second[1] ? first[0] : null;
@@ -63,6 +70,8 @@ export function localClassification(value) {
 // vowel on its own also means "enter", so require demand language or an
 // official in the same clause. Restrict access, never infer guilt.
 function restrictedAllegation(text) {
+  if (/\b(?:gh?u+ss?|ghoos|rish[wm]at)\s*(?:ma+n[gji]|de(?:na|ne)?\b)/iu.test(text)) return true;
+  if (/\b(?:karmachari|ba+bu|lekhpal|sipahi|passport)\w*.{0,36}\b(?:gh?uss?|goose|guz)\s*ma+n[gjit]|(?:रिस्मत|रिश्मंत|घुसमन).{0,12}(?:मा|रह)/iu.test(text)) return true;
   if (/bribe|kickback|rishwat|रिश्वत|रिश्मत|रिशमत|घूस|رشوت|رشمت|\bghoos\b|under the table|(?:पैसे|पैसा|रुपये|रुपया) (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text)) return true;
   if (/[गघ][ुू]स(?:्|\s)*म[ांँ]+ग|[गघ][ुू]स\s*मंग/iu.test(text)) return true;
   return text.split(/[।.!?؟؛]/u).some(clause=>

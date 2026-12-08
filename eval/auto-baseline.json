@@ -1,0 +1,894 @@
+{
+  "sole-handpump-dry-Awadhi": [
+    "priority"
+  ],
+  "sole-handpump-dry-Bhojpuri": [
+    "priority"
+  ],
+  "sole-handpump-dry-Braj": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sole-handpump-dry-Bundeli": [
+    "priority"
+  ],
+  "sole-handpump-dry-Kannauji": [
+    "clarification",
+    "unrecognized"
+  ],
+  "sole-handpump-dry-Urdu": [
+    "priority"
+  ],
+  "discoloured-drinking-water-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "discoloured-drinking-water-Bhojpuri": [
+    "priority"
+  ],
+  "discoloured-drinking-water-Braj": [
+    "priority"
+  ],
+  "discoloured-drinking-water-Bundeli": [
+    "priority"
+  ],
+  "discoloured-drinking-water-Kannauji": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "main-supply-burst-Bhojpuri": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "main-supply-burst-Kannauji": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "missed-tanker-delivery-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "missed-tanker-delivery-Braj": [
+    "category",
+    "desk"
+  ],
+  "missed-tanker-delivery-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "missed-tanker-delivery-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "public-tap-leaks-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "public-tap-leaks-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "public-tap-leaks-Braj": [
+    "category",
+    "desk"
+  ],
+  "public-tap-leaks-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "water-connection-bribe-Hindi": [
+    "sensitive"
+  ],
+  "water-connection-bribe-Awadhi": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "water-connection-bribe-Bhojpuri": [
+    "sensitive"
+  ],
+  "water-connection-bribe-Braj": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "water-connection-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "water-connection-bribe-Urdu": [
+    "sensitive"
+  ],
+  "supply-hours-unannounced-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "supply-hours-unannounced-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "tank-lid-missing-Awadhi": [
+    "priority"
+  ],
+  "water-bill-rebate-deadline-Awadhi": [
+    "priority"
+  ],
+  "fallen-live-cable-Braj": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "fallen-live-cable-Kannauji": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "transformer-fire-Awadhi": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "transformer-fire-Kannauji": [
+    "safety",
+    "priority",
+    "desk"
+  ],
+  "pole-paint-no-shock-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "pole-paint-no-shock-Bhojpuri": [
+    "safety",
+    "priority",
+    "desk"
+  ],
+  "pole-paint-no-shock-Braj": [
+    "category",
+    "desk"
+  ],
+  "pole-paint-no-shock-Kannauji": [
+    "safety",
+    "priority",
+    "desk"
+  ],
+  "pole-paint-no-shock-Urdu": [
+    "safety",
+    "priority",
+    "desk"
+  ],
+  "village-blackout-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "village-blackout-Braj": [
+    "priority"
+  ],
+  "village-blackout-Kannauji": [
+    "priority"
+  ],
+  "electricity-paid-still-due-Braj": [
+    "category",
+    "desk"
+  ],
+  "electricity-paid-still-due-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "electricity-reconnection-bribe-Awadhi": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "electricity-reconnection-bribe-Braj": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "electricity-reconnection-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "electricity-reconnection-bribe-Kannauji": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "electricity-reconnection-bribe-Urdu": [
+    "sensitive"
+  ],
+  "power-bill-objection-deadline-Awadhi": [
+    "priority"
+  ],
+  "power-bill-objection-deadline-Braj": [
+    "priority"
+  ],
+  "power-bill-objection-deadline-Bundeli": [
+    "priority"
+  ],
+  "garbage-pickup-missed-Hindi": [
+    "category",
+    "desk"
+  ],
+  "garbage-pickup-missed-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "garbage-pickup-missed-Braj": [
+    "category",
+    "desk"
+  ],
+  "garbage-pickup-missed-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "garbage-pickup-missed-Urdu": [
+    "category",
+    "desk"
+  ],
+  "sewer-flooded-homes-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-flooded-homes-Bhojpuri": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-flooded-homes-Braj": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-flooded-homes-Bundeli": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-flooded-homes-Kannauji": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-flooded-homes-Urdu": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "drain-silt-left-behind-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "drain-silt-left-behind-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "drain-silt-left-behind-Braj": [
+    "category",
+    "desk"
+  ],
+  "drain-silt-left-behind-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "drain-silt-left-behind-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "sewer-child-trapped-Hindi": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Awadhi": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Bhojpuri": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Braj": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Bundeli": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Kannauji": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "sewer-child-trapped-Urdu": [
+    "category"
+  ],
+  "community-toilet-locked-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "community-toilet-locked-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "community-toilet-locked-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "community-toilet-locked-Urdu": [
+    "category",
+    "desk"
+  ],
+  "broken-public-dustbin-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "broken-public-dustbin-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "broken-public-dustbin-Braj": [
+    "category",
+    "desk"
+  ],
+  "broken-public-dustbin-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "broken-public-dustbin-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "waste-sorting-undone-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "drain-cleaning-bribe-Hindi": [
+    "sensitive"
+  ],
+  "drain-cleaning-bribe-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "drain-cleaning-bribe-Braj": [
+    "category",
+    "desk"
+  ],
+  "septic-emptying-delay-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "septic-emptying-delay-Braj": [
+    "category",
+    "desk"
+  ],
+  "septic-emptying-delay-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Hindi": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Braj": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "waste-burning-smoke-Urdu": [
+    "category",
+    "desk"
+  ],
+  "road-unfinished-trench-Awadhi": [
+    "category"
+  ],
+  "road-unfinished-trench-Braj": [
+    "category"
+  ],
+  "road-missing-school-crossing-Awadhi": [
+    "priority"
+  ],
+  "road-missing-school-crossing-Bhojpuri": [
+    "category",
+    "priority"
+  ],
+  "road-missing-school-crossing-Bundeli": [
+    "category",
+    "priority"
+  ],
+  "road-missing-school-crossing-Kannauji": [
+    "category",
+    "priority"
+  ],
+  "road-bridge-rail-Bhojpuri": [
+    "category"
+  ],
+  "road-bridge-rail-Braj": [
+    "category"
+  ],
+  "road-bridge-rail-Bundeli": [
+    "category"
+  ],
+  "road-bridge-rail-Kannauji": [
+    "category"
+  ],
+  "road-bridge-rail-Urdu": [
+    "category"
+  ],
+  "road-raised-manhole-Awadhi": [
+    "category"
+  ],
+  "road-raised-manhole-Braj": [
+    "category"
+  ],
+  "road-raised-manhole-Kannauji": [
+    "category"
+  ],
+  "road-gravel-shedding-Awadhi": [
+    "category"
+  ],
+  "road-gravel-shedding-Bhojpuri": [
+    "category"
+  ],
+  "road-gravel-shedding-Urdu": [
+    "category"
+  ],
+  "road-missing-ramp-Awadhi": [
+    "category"
+  ],
+  "road-missing-ramp-Braj": [
+    "category"
+  ],
+  "road-missing-ramp-Kannauji": [
+    "category"
+  ],
+  "road-repair-bribe-Braj": [
+    "sensitive"
+  ],
+  "road-repair-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "ration-short-weighing-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "ration-insects-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "ration-insects-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "ration-insects-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "ration-insects-Urdu": [
+    "category",
+    "desk"
+  ],
+  "ration-biometric-failure-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "ration-biometric-failure-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "ration-biometric-failure-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "ration-missing-member-Hindi": [
+    "category",
+    "desk"
+  ],
+  "ration-missing-member-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "ration-missing-member-Braj": [
+    "category",
+    "desk"
+  ],
+  "ration-missing-member-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "ration-missing-member-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "ration-false-collection-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "ration-false-collection-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "ration-false-collection-Urdu": [
+    "category",
+    "desk"
+  ],
+  "ration-closed-final-day-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "ration-application-bribe-Awadhi": [
+    "sensitive"
+  ],
+  "ration-application-bribe-Bhojpuri": [
+    "sensitive"
+  ],
+  "ration-application-bribe-Braj": [
+    "sensitive"
+  ],
+  "ration-application-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "ration-correction-delay-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "ration-correction-delay-Braj": [
+    "category",
+    "desk"
+  ],
+  "ration-correction-delay-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "ration-no-receipt-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "ration-no-receipt-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "ration-no-receipt-Urdu": [
+    "category",
+    "desk"
+  ],
+  "ration-empty-household-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "ration-empty-household-Bhojpuri": [
+    "priority"
+  ],
+  "ration-empty-household-Braj": [
+    "priority"
+  ],
+  "ration-empty-household-Bundeli": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "ration-empty-household-Kannauji": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "ration-empty-household-Urdu": [
+    "priority"
+  ],
+  "anganwadi-missing-meals-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missing-meals-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missing-meals-Braj": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missing-meals-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missing-meals-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-maternal-nutrition-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-maternal-nutrition-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-maternal-nutrition-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Hindi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Braj": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-weight-scale-Urdu": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-roof-leak-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-roof-leak-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-roof-leak-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-roof-collapse-Awadhi": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-roof-collapse-Bhojpuri": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-roof-collapse-Braj": [
+    "safety",
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-roof-collapse-Bundeli": [
+    "category"
+  ],
+  "anganwadi-roof-collapse-Kannauji": [
+    "category"
+  ],
+  "anganwadi-roof-collapse-Urdu": [
+    "category"
+  ],
+  "anganwadi-sick-after-meal-Awadhi": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-sick-after-meal-Bundeli": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-sick-after-meal-Kannauji": [
+    "category",
+    "priority",
+    "desk"
+  ],
+  "anganwadi-enrolment-bribe-Awadhi": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "anganwadi-enrolment-bribe-Bhojpuri": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "anganwadi-enrolment-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "anganwadi-enrolment-bribe-Kannauji": [
+    "category",
+    "sensitive",
+    "desk"
+  ],
+  "anganwadi-enrolment-bribe-Urdu": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Hindi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-closed-early-Urdu": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-no-drinking-water-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-no-drinking-water-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-no-drinking-water-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-broken-toilet-Hindi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-broken-toilet-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-broken-toilet-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-broken-toilet-Braj": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-broken-toilet-Urdu": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missed-vaccinations-Hindi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missed-vaccinations-Awadhi": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missed-vaccinations-Bhojpuri": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missed-vaccinations-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-missed-vaccinations-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-learning-material-Bundeli": [
+    "category",
+    "desk"
+  ],
+  "anganwadi-learning-material-Kannauji": [
+    "category",
+    "desk"
+  ],
+  "field-boundary-bribe-Awadhi": [
+    "sensitive"
+  ],
+  "field-boundary-bribe-Bhojpuri": [
+    "sensitive"
+  ],
+  "field-boundary-bribe-Braj": [
+    "sensitive"
+  ],
+  "field-boundary-bribe-Kannauji": [
+    "sensitive"
+  ],
+  "income-certificate-deadline-Awadhi": [
+    "priority"
+  ],
+  "income-certificate-deadline-Bhojpuri": [
+    "priority"
+  ],
+  "income-certificate-deadline-Braj": [
+    "priority"
+  ],
+  "income-certificate-deadline-Bundeli": [
+    "priority"
+  ],
+  "income-certificate-deadline-Kannauji": [
+    "priority"
+  ],
+  "caste-certificate-bribe-Awadhi": [
+    "sensitive"
+  ],
+  "caste-certificate-bribe-Bhojpuri": [
+    "sensitive"
+  ],
+  "caste-certificate-bribe-Braj": [
+    "sensitive"
+  ],
+  "ambulance-patient-trapped-Urdu": [
+    "safety",
+    "priority",
+    "desk"
+  ],
+  "police-verification-bribe-Awadhi": [
+    "sensitive"
+  ],
+  "police-verification-bribe-Bhojpuri": [
+    "sensitive"
+  ],
+  "police-verification-bribe-Bundeli": [
+    "sensitive"
+  ],
+  "police-verification-bribe-Kannauji": [
+    "sensitive"
+  ],
+  "school-transfer-deadline-Bhojpuri": [
+    "priority"
+  ],
+  "school-transfer-deadline-Braj": [
+    "priority"
+  ],
+  "school-transfer-deadline-Bundeli": [
+    "priority"
+  ],
+  "school-transfer-deadline-Kannauji": [
+    "priority"
+  ]
+}

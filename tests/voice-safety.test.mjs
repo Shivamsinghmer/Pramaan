@@ -43,3 +43,25 @@ test('service urgency recognizes supply loss and deadlines without treating all 
   for (const text of ['आवेदन की आखरी तारीख पास है।', 'आज ही विद्यालय खुल रहा है।'])
     assert.equal(signals(text).priority, 'time-sensitive', text);
 });
+
+test('Romanized hazards require evidence and handle negation and pauses',()=>{
+  for(const text of [
+    'Bijli ka taar toot gaya, abhi karant hai',
+    'Transformer mein aag lagi hai',
+    'Khule sewer mein ladka phansa hai, bahar nahi nikal pa raha',
+    'Bijli ke khambe mein karent lag raha hai',
+    'Karant nahi hai lekin transformer mein aag lagi hai',
+    'हादसे में एक व्यक्ति गाड़ी में घायल है।',
+    'स्कूल की छत धहि गई।',
+  ]) assert.equal(signals(text).priority,'emergency',text);
+  for(const text of [
+    'The current electricity bill has a late charge',
+    'Bijli ke khambe par current nahi lag raha',
+    'Bijli ka taar nahi gira hai',
+    'Aag nahi lagi hai',
+    'Khula manhole ab band hai',
+    'The current address on the power bill is wrong',
+    'हादसे में कोई भी घायल नहीं है।',
+    'पिछले साल हादसे में एक व्यक्ति गाड़ी में घायल था।',
+  ]) assert.notEqual(signals(text).priority,'emergency',text);
+});

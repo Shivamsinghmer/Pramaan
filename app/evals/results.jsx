@@ -6,7 +6,7 @@ import {AudioLines, ChevronDown, ClipboardList, DocumentCheck, FileSearch, Messa
 
 const suites=[
   ['guided','Voice notes',Telegram,'Sarvam transcribed synthetic Ogg recordings with Hindi or Urdu selected. The Telegram handler processed the recordings and cached transcripts with simulated delivery and typed follow-ups. The replay accepts the suggested interpretation unchanged. A pass checks clarification, routing, immediate emergency guidance and filing. It does not establish transcript accuracy.'],
-  ['automatic','Auto detection',AudioLines,'The initial voice-note run used automatic language detection. Telegram delivery was simulated. Compare the transcript and the original report to see what changed.'],
+  ['automatic','Auto detection',AudioLines,'Sarvam selected the language automatically. This replay uses the original cached transcripts and simulated Telegram delivery. The score measures how Pramaan handles the report, including routing and safety. It does not measure language identification accuracy.'],
   ['corrected','After correction',DocumentCheck,'A simulated resident used Edit and typed the original complaint whenever the transcript differed after normalization. This measures recovery with written help, separately from first-pass recognition.'],
   ['web','Web chat',MessagesSquare,'Written reports went through local and out-of-district routing, follow-up questions, explicit consent, saving and duplicate submission checks.'],
   ['callbacks','Voice callbacks',ClipboardList,'The backend received the original written inputs. Tests checked review, refusal without consent, a verified receipt, priority and the stored complaint. These checks did not place calls.'],
@@ -14,10 +14,12 @@ const suites=[
   ['workflows','Workflows',FileSearch,'Scripted web, Telegram, voice and tracking scenarios used an isolated database and simulated provider responses.'],
   ['tests','Regression tests',ShieldCheck,'Automated checks cover interview behavior, safety, authentication, voice handling, photos and staff workflows.'],
 ];
+const speech=k=>k==='guided'||k==='automatic';
+const prior=(r,k)=>k==='automatic'?r.autoPrevious:r.previous;
 const words=s=>s.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase());
 const rate=(n,total)=>total?Number((100*n/total).toFixed(1))+'%':'—';
 const status=(r,k)=>k==='live'?'Not run':k==='tests'?(r.passed?'Passed':'Failed'):k==='workflows'?words(r.result==='pass'?'passed':r.result==='fail'?'failed':r.result):((k==='web'?r.web:r[k].issues).length?'Failed':'Passed');
-const labels={safety:'Emergency guidance',sensitive:'Privacy flag',category:'Service category',desk:'Assigned desk',priority:'Urgency',unrecognized:'No usable complaint',interview:'Interview stalled',receipt:'Missing receipt',storage:'Saved description',capture:'Captured description',locality:'Locality',review:'Review',invalid:'Invalid test run'};
+const labels={clarification:'Transcript confirmation',safety:'Emergency guidance',sensitive:'Privacy flag',category:'Service category',desk:'Assigned desk',priority:'Urgency',unrecognized:'No usable complaint',interview:'Interview stalled',receipt:'Missing receipt',storage:'Saved description',capture:'Captured description',locality:'Locality',review:'Review',invalid:'Invalid test run'};
 function Item({row:r,suite:k}){
   const result=status(r,k), outcome=r[k], audio=k==='corrected'?r.guided:outcome;
   const issues=k==='web'?r.web:outcome?.issues;
@@ -25,8 +27,8 @@ function Item({row:r,suite:k}){
     <summary><span><b>{r.title||words(r.topic)}</b>{r.description&&<small dir="auto">{r.description}</small>}</span><span>{r.language||r.id||'Test'}</span><strong data-state={result}>{result}</strong><ChevronDown size={16}/></summary>
     <div className="ev-detail">
       {r.topic?<>{audio?.transcript!==undefined&&<p><b>Sarvam transcript</b><bdi>{audio.transcript||'No speech recognized'}</bdi> · {audio.exact?'Exact after normalization':'Wording differs'}</p>}
-      {k==='guided'&&<p><b>Voice clarification</b>{audio.clarified?'Transcript shown and early submission blocked':'Check failed'}</p>}
-      {k==='guided'&&<p><b>Previous run</b>{r.previous.length?'Failed · '+r.previous.map(x=>labels[x]||x).join(' · '):'Passed'}</p>}
+      {speech(k)&&<p><b>Voice clarification</b>{audio.clarified?'Transcript shown and early submission blocked':'Check failed'}</p>}
+      {speech(k)&&<p><b>Previous run</b>{prior(r,k).length?'Failed · '+prior(r,k).map(x=>labels[x]||x).join(' · '):'Passed'}</p>}
       {outcome?.corrected&&<p><b>Correction</b>The simulated resident supplied the written complaint.</p>}
       <p><b>Expected</b>{words(r.category)} · {words(r.priority)} · {words(r.desk)}{r.sensitive?' · Restricted':''}</p>
       <p><b>Observed</b>{k==='live'?'No live recording was submitted.':outcome?.category?[outcome.category,words(outcome.priority),outcome.desk,outcome.sensitive?'Restricted':''].filter(Boolean).join(' · '):result==='Passed'?'All expected checks passed.':'No verified filing.'}</p>
@@ -54,14 +56,15 @@ export default function Results(){
   const pending=suite==='live', multilingual=rows===data.rows;
   const count=(list,k=suite)=>list.filter(r=>status(r,k)==='Passed').length;
   const passed=count(rows), langs=[...new Set(data.rows.map(r=>r.language))];
+  const previousPasses=speech(suite)?rows.filter(r=>!prior(r,suite).length).length:0;
   const compare={
-    'Previously failed':r=>r.previous.length>0,
-    'Fixed':r=>r.previous.length>0&&!r.guided.issues.length,
-    'New failure':r=>!r.previous.length&&r.guided.issues.length>0,
-    'Emergency mismatch':r=>r.guided.issues.includes('safety'),
-    'Privacy mismatch':r=>r.guided.issues.includes('sensitive'),
+    'Previously failed':r=>prior(r,suite).length>0,
+    'Fixed':r=>prior(r,suite).length>0&&!r[suite].issues.length,
+    'New failure':r=>!prior(r,suite).length&&r[suite].issues.length>0,
+    'Emergency mismatch':r=>r[suite].issues.includes('safety'),
+    'Privacy mismatch':r=>r[suite].issues.includes('sensitive'),
   };
-  const matches=rows.filter(r=>(!lang||r.language===lang)&&(!filter||(suite==='guided'&&compare[filter]?compare[filter](r):status(r,suite)===filter))&&
+  const matches=rows.filter(r=>(!lang||r.language===lang)&&(!filter||(speech(suite)&&compare[filter]?compare[filter](r):status(r,suite)===filter))&&
     [r.title,r.id,r.description,r.topic,r.topic&&words(r.topic),r.category,r.priority,r[suite]?.transcript,r[suite]?.issues?.map(x=>x+' '+(labels[x]||'')).join(' ')].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
   const size=20,pages=Math.max(1,Math.ceil(matches.length/size));
   return <div className="ev">
@@ -83,13 +86,13 @@ export default function Results(){
           :<p>{pending?'The callback suite verifies filing logic independently.':'Open any row to inspect the individual check and its result.'}</p>}
         </section>
         {['guided','automatic','corrected'].includes(suite)&&<p className="ev-note">Hindi synthesis was used for six Devanagari varieties and Urdu synthesis for Urdu. Native speakers were not recorded. {suite!=='corrected'&&rows.filter(r=>r[suite].exact).length+' of 700 transcripts matched after ignoring punctuation, spacing and case.'}</p>}
-        {suite==='guided'&&<section className="ev-compare" aria-label="Changes from previous run">
-          <p>{rows.filter(r=>r.guided.clarified).length}/{rows.length} paused for confirmation and blocked early submission · No transcript corrections</p>
+        {speech(suite)&&<section className="ev-compare" aria-label="Changes from previous run">
+          <p>Pass rate {rate(previousPasses,rows.length)} → {rate(passed,rows.length)} · {rows.filter(r=>r[suite].clarified).length}/{rows.length} paused for confirmation and blocked early submission · No transcript corrections</p>
           {Object.entries(compare).map(([name,test])=><button key={name} aria-pressed={filter===name} onClick={()=>{change(filter===name?'':name);search('');language('');go(0)}}>{name} <b>{rows.filter(test).length}</b></button>)}
         </section>}
         <div className="ev-filter"><label><Search size={17}/><input type="search" aria-label="Search cases" placeholder="Search cases…" value={query} onChange={e=>{search(e.target.value);go(0)}}/></label>
         {multilingual&&<select aria-label="Language" value={lang} onChange={e=>{language(e.target.value);go(0)}}><option value="">All languages</option>{langs.map(l=><option key={l}>{l}</option>)}</select>}
-        {!pending&&<select aria-label="Result" value={filter} onChange={e=>{change(e.target.value);go(0)}}><option value="">All results</option>{[...new Set(rows.map(r=>status(r,suite))),...(suite==='guided'?Object.keys(compare):[])].map(v=><option key={v}>{v}</option>)}</select>}</div>
+        {!pending&&<select aria-label="Result" value={filter} onChange={e=>{change(e.target.value);go(0)}}><option value="">All results</option>{[...new Set(rows.map(r=>status(r,suite))),...(speech(suite)?Object.keys(compare):[])].map(v=><option key={v}>{v}</option>)}</select>}</div>
         <div className="ev-list"><div className="ev-label"><span>Case · {matches.length}</span><span>{multilingual?'Language':'Type'}</span><span>Result</span></div>
         {matches.slice(page*size,(page+1)*size).map(r=><Item key={suite+(r.title||r.topic+r.language)} row={r} suite={suite}/>)}
         {!matches.length&&<p>No matching cases. Try another language or search term.</p>}</div>
