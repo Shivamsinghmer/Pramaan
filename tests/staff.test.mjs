@@ -308,3 +308,35 @@ test('provider faults and transliterations leave the original case accessible',a
   await visit(water,body,502);
   assert.match((await visit(water)).cases.find(c=>c.id===complaint).description,/library/);
 });
+
+test('Bhojpuri web intake keeps its language through linked Telegram verification and preserves the reminder count',async()=>{
+  const {issueTelegramReceipt,redeemTelegramReceipt}=await import('../server/telegram-receipts.mjs');
+  const session=randomUUID(), owner='web:'+session, chat='telegram:890123';
+  const turn=(message,action='')=>sendTurn(owner,randomUUID(),message,action,{language:'bho'});
+  await turn('','report');
+  await turn('हमनी के गली में सरकारी नल से पानी टपकत बा।');
+  await turn('गोविंद नगर');
+  await turn('नगर पार्क के मुख्य फाटक के लगे');
+  const impact=await turn('तीन दिन से');
+  assert.equal(impact.question,'impact');
+  assert.match(impact.text,/कइसे करत बा/);
+  const review=await turn('गली के पाँच घर के पानी भरे में दिक्कत बा');
+  assert.ok(review.actions.includes('submit'));
+  const saved=await turn('','submit');
+  assert.match(saved.text,/रउआ शिकायत/);
+  const id=saved.ticket.id;
+  const payload=await issueTelegramReceipt(owner,id);
+  const receipt=await redeemTelegramReceipt(chat,randomUUID(),payload.slice(8),false);
+  assert.match(receipt.text,/रउआ शिकायत/);
+  await complete(id);
+  let prompt;
+  await runFollowups(async(target,q)=>{assert.equal(target,chat);prompt=q;},Date.now(),1,id);
+  assert.match(prompt.text,/रउआ दिक्कत/);
+  const yes=prompt.choices.find(x=>x.startsWith('हाँ'));
+  assert.match((await telegramFeedback(chat,yes)).text,/रउआ जवाब/);
+  const item=(await visit('head')).cases.find(c=>c.id===id);
+  assert.equal(item.status,'Resolved');
+  assert.equal(item.attempts,1);
+  assert.equal((await webInbox([session])).questions.length,0);
+  assert.equal((await runFollowups(async()=>{},Date.now()+day,1,id)).sent,0);
+});

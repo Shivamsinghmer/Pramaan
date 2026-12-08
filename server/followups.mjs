@@ -1,3 +1,4 @@
+import {regionalMessage} from './regional-messages.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { categories } from './kanpur.mjs';
 import { store } from './store.mjs';
@@ -37,8 +38,8 @@ const options = {progress:['absent','idle','working'],verify:['fixed','no'],reas
 export function question(data) {
   const { phase, count, code } = data.follow;
   const lang = data.hindi ? 1 : 0;
-  return { reference:data.voiceRef || data.id, phase, count, code, text:prompts[phase][lang],
-    choices:options[phase].map(value=>({value,label:labels[value][lang]})) };
+  return { reference:data.voiceRef || data.id, phase, count, code, text:regionalMessage(data.language,phase)||prompts[phase][lang],
+    choices:options[phase].map(value=>({value,label:regionalMessage(data.language,value)||labels[value][lang]})) };
 }
 export function telegramPrompt(data) {
   const q = question(data);
@@ -59,6 +60,7 @@ export function answer(data,value,now) {
     data.follow.shown=true;
     return true;
   }
+  data.attempts=data.follow.count;
   delete data.follow;
   if (value === 'fixed') {
     data.status='Resolved';
@@ -84,7 +86,7 @@ export async function telegramFeedback(session,text) {
     if (!value || !data.follow.shown || !answer(data,value,Date.now())) return {text:'This question is no longer active. यह प्रश्न अब सक्रिय नहीं है।'};
     await save(tx,data);
     if (value==='no') return telegramPrompt(data);
-    return {text:data.hindi ? 'धन्यवाद। आपकी प्रतिक्रिया दर्ज हो गई है।' : 'Thank you. Your response has been recorded.'};
+    return {text:regionalMessage(data.language,'thanks')||(data.hindi ? 'धन्यवाद। आपकी प्रतिक्रिया दर्ज हो गई है।' : 'Thank you. Your response has been recorded.')};
   });
 }
 

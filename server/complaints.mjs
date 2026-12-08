@@ -46,6 +46,7 @@ async function prepareComplaint(description, locationText, { when, language, pla
     ...(when ? { when } : {}),
     ...(details && Object.keys(details).length ? { details } : {}),
   };
+  if (language) record.language = language;
   record.hindi = uiLanguage(language)==='hi';
   record.dueAt = estimate(record);
   schedule(record,Date.parse(record.dueAt));

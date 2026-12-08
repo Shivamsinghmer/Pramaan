@@ -1,3 +1,4 @@
+import {regionalMessage} from './regional-messages.mjs';
 import {webOwner} from './followups.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { savedTurn } from './complaints.mjs';
@@ -54,7 +55,7 @@ export async function redeemTelegramReceipt(session, updateId, token, hindi) {
           WHERE id=$2 AND data->>'owner'=$3 AND (data->>'contact' IS NULL OR data->>'contact'=$1) RETURNING data`,
           [session,web.reference,webOwner(web.session_id)]);
         if(linked){
-          const reply={text:(hindi||linked.data.hindi?'आपकी शिकायत दर्ज है। स्थिति के लिए यह नंबर रखें।':'Your complaint is registered. Use this reference to track it.')+'\n'+web.reference,webTracking:true};
+          const reply={text:(regionalMessage(linked.data.language,'saved')||(hindi||linked.data.hindi?'आपकी शिकायत दर्ज है। स्थिति के लिए यह नंबर रखें।':'Your complaint is registered. Use this reference to track it.'))+'\n'+web.reference,webTracking:true};
           await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,updateId,JSON.stringify(reply),now]);
           return reply;
         }

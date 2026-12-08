@@ -1,3 +1,4 @@
+import {regionalMessage} from './regional-messages.mjs';
 import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
 import { localClassification } from './triage.mjs';
 import { hasTiming, statedLocality } from './intake.mjs';
@@ -24,7 +25,7 @@ const landmark = /\b(?:near|beside|opposite|behind|next to|outside|lane \d+|ward
 const impact = /(?:\b(?:\d+|many|several|all) (?:families|homes|houses|households)|whole (?:lane|village|locality)|buy(?:ing)? water|walk.{0,18}(?:km|kilomet)|no alternative|(?:पूरे|पूरी|सारे|सभी) (?:गाँव|गांव|मोहल्ले|गली|घर)|[0-9०-९]+ (?:परिवार|घर)|किलोमीटर|पानी खरीद|पानी ख़रीद|پورے محلے|پانی خرید)/iu;
 export function question(state) {
   const key=state.step==='impact' ? localClassification(state.description)||'general' : state.step;
-  return localQuestion(state.language,state.step)||questions[key][lang(state)];
+  return localQuestion(state.language,state.step)||regionalMessage(state.language,key)||questions[key][lang(state)];
 }
 export function advance(state) {
   const text=[state.description,state.locationText,state.site,state.when,state.impact].filter(Boolean).join(' ');

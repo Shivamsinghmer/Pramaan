@@ -1,3 +1,4 @@
+import {regionalMessage} from './regional-messages.mjs';
 import { localQuestion, uiLanguage } from '../shared/chat-languages.mjs';
 const hi={
   report:'क्या हुआ? अपनी समस्या बताइए। आप फ़ोटो भी जोड़ सकते हैं।',
@@ -28,5 +29,5 @@ const ur={
 export function webCopy(code,english) {
   if(uiLanguage(code)==='en')return english;
   const base=code==='ur'?ur:hi;
-  return {...base,report:localQuestion(code,'description')||base.report};
+  return {...base,saved:regionalMessage(code,'saved')||base.saved,report:localQuestion(code,'description')||base.report};
 }
