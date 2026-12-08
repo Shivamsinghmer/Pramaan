@@ -20,25 +20,20 @@
 .staff .primary { background:var(--accent); color:var(--foreground-on-orange) }
 .staff .primary:hover { background:var(--chart-3) }
 .staff .secondary,.staff input,.staff select,.staff textarea { background:var(--surface); border:1px solid var(--line) }
-.staff .secondary:hover,.staff .case-row:hover { background:var(--tint) }
+.staff .secondary:hover { background:var(--tint) }
+@media(hover:hover){.staff .case-row[aria-pressed=false]:hover {background:var(--card)}}
 .staff label { display:block; font-weight:600; margin:14px 0 }
 .staff input,.staff select,.staff textarea { width:100%; border-radius:8px; padding:10px; display:block; font-weight:400; margin-top:6px; min-width:0; font:inherit }
 .staff textarea { min-height:82px; resize:vertical; font-weight:400 }
-.staff-login,.staff-metrics div,.queue-panel,.case-detail { border:1px solid var(--line); border-radius:var(--radius-xl); background:var(--surface); box-shadow:var(--shadow-xs) }
+.staff-login,.queue-panel,.case-detail { border:1px solid var(--line); border-radius:var(--radius-xl); background:var(--surface); box-shadow:var(--shadow-xs) }
 .staff-login { max-width:450px; margin:clamp(35px,10vh,110px) auto; border-radius:calc(var(--radius) * 2); box-shadow:var(--shadow-lg); padding:clamp(24px,5vw,40px) }
 .staff-login p { color:var(--subtext); margin:12px 0 24px; line-height:1.65 }
 .staff-login h1 { font-size:32px }
 .staff-login input,.staff-login button { min-height:48px; border-radius:var(--radius-xl) }
 .staff-login button { width:100%; margin-top:20px }
 .staff-shield { padding:12px; border-radius:16px; display:inline-block; margin-bottom:26px }
-.staff-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:14px }
-.staff-metrics div { padding:20px; display:grid; gap:7px; color:var(--subtext) }
 
-.staff-metrics b { font-size:28px; color:var(--ink); line-height:1.1; letter-spacing:-.03em }
-.staff-metrics div:nth-child(2) b { color:var(--danger-text) }
-.staff-tabs,.kind-tabs { display:flex; gap:22px; overflow:auto; margin:24px 0 18px }
-.staff-tabs button { flex:none; color:var(--subtext); border-bottom:3px solid transparent; padding:10px 0 }
-.staff-tabs button[aria-pressed=true] { color:var(--deep); border-color:var(--accent) }
+.kind-tabs { display:flex; gap:22px; overflow:auto; margin:24px 0 18px }
 .staff-grid { display:grid; grid-template-columns:minmax(320px, .85fr) minmax(0,1.35fr); align-items:start; gap:20px }
 .queue-panel { overflow:hidden }
 .staff-tools { padding:18px 16px 10px }
@@ -50,13 +45,12 @@
 .case-list { max-height:75vh; overflow:auto }
 .staff .case-row { display:grid; text-align:left; width:100%; justify-content:stretch; gap:3px; border-top:1px solid var(--line); padding:18px; font-weight:400 }
 .staff .case-row[aria-pressed=true] { box-shadow:inset 4px 0 var(--accent); background:var(--tint) }
-.case-row b { font-size:17px; margin-top:5px }
 .pill { font-size:12px; font-weight:700; text-transform:capitalize; padding:4px 10px; border-radius:30px; background:var(--card); white-space:nowrap }
 .pill.emergency,.pill.rejected,.staff-notice.error { color:#962d25; background:#ffe6df }
 .pill.urgent,.pill.pending { color:#854009; background:#ffebc9 }
 .pill.time-sensitive { color:#445297; background:#e7ebff }
 .pill.approved,.staff-notice { color:#10644c; background:#def7ed }
-.case-detail { animation:open-detail .25s var(--ease-out); padding:clamp(18px,3vw,32px) }
+.case-detail { padding:clamp(18px,3vw,32px) }
 .case-detail h2 { margin-top:16px }
 .complaint-text,.staff-request p { margin:14px 0; line-height:1.65; white-space:pre-wrap }
 .complaint-text { font-size:16px }
@@ -74,15 +68,11 @@
 .staff-empty { text-align:center; padding:72px 0; color:var(--subtext) }
 .staff-empty svg { margin:auto }
 .staff-notice { position:sticky; top:10px; margin-top:14px; padding:12px 16px; border-radius:var(--radius); z-index:2 }
-@keyframes open-detail { from { opacity:0; transform:translateY(5px) } }
 @media(max-width:780px){
   .staff-grid { grid-template-columns:minmax(0,1fr) }
   .case-list { max-height:265px }
-  .staff-metrics { grid-template-columns:repeat(2,1fr); gap:10px }
-  .staff-metrics div { padding:15px }
   .staff .resident-link { font-size:13px }
   .staff-heading { flex-wrap:wrap; margin:22px 0 }
-  .staff-tabs { gap:16px; margin-top:14px }
   .kind-tabs button { font-size:12px }
   .kind-tabs svg { display:none }
   .staff .staff-tools { padding:12px 10px }
@@ -103,3 +93,118 @@
 .dark .staff .pill:not(.urgent,.emergency,.approved,.pending,.rejected,.time-sensitive) {background:var(--muted);color:var(--foreground)}
 .dark .demo-banner,.dark .simulation {background:var(--tint);color:var(--foreground);border-color:var(--border)}
 @media(max-width:540px){.staff header .theme-switch {margin-right:0;border:0}.staff header .staff-row .staff-row {margin-left:auto}.staff header .staff-row {row-gap:12px}}
+
+/* Officer workspace */
+.workspace {background:color-mix(in srgb,var(--surface) 48%,var(--card));padding-bottom:0}
+.workspace .staff-wrap {width:min(100%,1680px);padding-inline:clamp(16px,3vw,52px)}
+.workspace header {padding:15px 0}
+.workspace .brand {font-size:22px}
+.workspace .brand .mark {max-width:32px}
+.workspace header button {font-size:13px}
+.desk-shell {display:grid;grid-template-columns:clamp(192px,16vw,252px) minmax(0,1fr);min-height:calc(100svh - 72px);gap:clamp(20px,2.4vw,42px)}
+.desk-side {padding:32px 20px 24px 0;border-right:1px solid var(--line)}
+.desk-id {display:flex;align-items:center;gap:11px;margin:0 0 28px 7px}
+.desk-id>span {width:36px;height:36px;flex:none;display:grid;place-items:center;background:var(--ink);color:var(--surface);border-radius:50%;font-weight:650;font-size:12px}
+.desk-id small {margin-top:2px;font-family:var(--font-mono)}
+.desk-side nav {display:grid;gap:5px}
+.desk-side nav button {justify-content:flex-start;color:var(--subtext);font-size:13px;font-weight:550;padding:12px 10px;border-radius:9px;text-align:left}
+.desk-side nav button span,.queue-heading>span {font-size:12px;min-width:22px;text-align:center;border-radius:6px;background:var(--muted);padding:2px 5px;font-variant-numeric:tabular-nums}
+.desk-side nav button span {margin-left:auto}
+.desk-side nav button:hover,.desk-stats button:hover,.load-line button:hover {color:var(--deep);background:var(--tint)}
+.desk-side nav button[aria-pressed=true] {background:var(--halo);color:var(--deep)}
+.desk-side nav button[aria-pressed=true] span {background:var(--surface)}
+.staff .next-case {display:grid;justify-content:stretch;text-align:left;margin-top:36px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;width:100%;gap:4px}
+.next-case small {display:flex;justify-content:space-between;margin-bottom:8px;color:var(--deep)}
+.next-case>span {color:var(--subtext);font-size:13px;font-weight:450}
+.next-case .pill {justify-self:start;margin-top:10px}
+.staff .next-case:hover {border-color:var(--accent)}
+.desk-main {min-width:0;padding:28px 0 50px}
+.desk-main .demo-banner {margin:0 0 20px;font-size:13px;padding:8px 14px;border-radius:8px}
+.workspace .staff-heading {margin:0 0 20px}
+.workspace .staff-heading small {font-size:11px;letter-spacing:.09em}
+.workspace h1 {font-size:clamp(24px,2.35vw,36px);letter-spacing:-.045em;font-weight:690}
+.workspace .secondary,.workspace .primary {border-radius:9px;font-size:13px}
+.desk-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);border-radius:15px;overflow:hidden;margin-bottom:22px}
+.desk-stats button {display:grid;justify-content:start;text-align:left;padding:18px clamp(12px,1.6vw,26px);border-right:1px solid var(--line)}
+.desk-stats button:last-child {border:none}
+.desk-stats span {display:flex;gap:8px;align-items:center;color:var(--subtext);font-weight:520;font-size:13px}
+.desk-stats button:nth-child(2) svg,.desk-stats button:nth-child(2) strong {color:var(--danger-text)}
+.desk-stats strong {font-size:clamp(22px,2vw,30px);letter-spacing:-.04em;line-height:1.12;font-weight:660;font-variant-numeric:tabular-nums}
+.workspace .staff-grid {grid-template-columns:minmax(320px,.84fr) minmax(0,1.35fr);gap:18px}
+.workspace :is(.queue-panel,.case-detail,.workload) {border-radius:15px;box-shadow:0 2px 5px #00000004}
+.queue-heading {display:flex;align-items:center;gap:9px;padding:20px 18px 0}
+.queue-heading h2,.workload h2 {font-size:19px;font-weight:660;letter-spacing:-.03em}
+.queue-heading button {margin-left:auto;color:var(--deep);font-size:12px}
+.workspace .staff-tools {padding:14px 16px 10px;font-size:13px}
+.workspace .staff-tools :is(input,select) {padding-block:9px}
+.workspace .case-list {max-height:clamp(360px,65vh,960px);scrollbar-width:thin}
+.workspace .case-row {gap:6px;padding:17px 18px}
+.workspace .case-row b {font-size:15px;letter-spacing:-.02em}
+.workspace .case-row small {font-family:inherit;font-size:12px}
+.queue-address {font-size:13px}
+.workspace .pill {font-size:11px;font-weight:620;padding:4px 8px;border-radius:6px}
+.workspace .case-detail {padding:clamp(18px,2vw,32px);scroll-margin-top:12px;min-width:0}
+.workspace .case-detail h2 {font-size:25px;letter-spacing:-.035em}
+.staff-location {font-size:14px;color:var(--subtext)}
+.case-track {display:flex;margin:24px 0 22px;padding:0;list-style:none}
+.case-track li {flex:1;display:grid;position:relative;justify-items:center;gap:6px;color:var(--subtext);font-size:12px;font-weight:500}
+.case-track li span {display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--muted);font-size:11px}
+.case-track li+li:before {content:"";position:absolute;top:11px;height:2px;background:var(--line);width:calc(100% - 34px);right:calc(50% + 17px)}
+.case-track li[data-done=true] span {background:var(--ink);color:var(--surface)}
+.case-track li[aria-current] span {background:var(--accent);color:#111;box-shadow:0 0 0 4px var(--halo)}
+.case-track li[aria-current] {font-weight:700;color:var(--deep)}
+.case-track li[data-done=true]:before,.case-track li[aria-current]:before {background:var(--ink)}
+.workspace .complaint-text {background:var(--card);border-radius:10px;padding:14px 16px;font-size:15px}
+.case-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;margin-top:20px}
+.case-facts dt {font-size:12px;color:var(--subtext);margin-bottom:3px}
+.case-facts dd {font-weight:550;font-size:13px}
+.workspace .staff-form h3,.workspace .history-title {font-size:17px;letter-spacing:-.02em}
+.staff-request strong {min-width:0}
+.workload {border:1px solid var(--line);background:var(--surface);padding:24px}
+.workload p {color:var(--subtext);font-size:13px;max-width:75ch;line-height:1.6}
+.workload>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:22px}
+.workload section {border:1px solid var(--line);padding:18px;border-radius:12px}
+.workload h3 {font-size:15px;display:flex;justify-content:space-between;gap:10px;margin-bottom:12px}
+.workload h3 small {white-space:nowrap;font-weight:450}
+.load-line+.load-line {margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.load-line button {width:100%;justify-content:start;font-size:13px;padding:6px 0}
+.load-line small {margin-left:auto}
+.desk-meter {display:flex;align-items:center;gap:14px}
+.desk-meter span {height:6px;flex:1;border-radius:5px;background:var(--muted);overflow:hidden}
+.desk-meter i {display:block;background:var(--accent);height:100%;border-radius:inherit;transition:width 400ms var(--ease-out)}
+.desk-meter b {font-size:12px;font-variant-numeric:tabular-nums;font-weight:550}
+@media(prefers-reduced-motion:no-preference){
+  .desk-reveal,.workload {animation:desk-panel 400ms cubic-bezier(.22,1,.36,1)}
+  @keyframes desk-panel {from{opacity:0;filter:blur(2px);transform:translateY(10px)}}
+}
+@media(prefers-reduced-motion:reduce){.desk-meter i,.kind-tabs .selected-kind {transition:none}}
+@media(max-width:1160px){
+  .desk-shell {display:block}
+  .desk-side {border:0;padding:16px 0 0}
+  .desk-id,.staff .next-case {display:none}
+  .desk-side nav {display:flex;overflow-x:auto;scrollbar-width:thin}
+  .desk-side nav button {flex:none;padding:9px 12px}
+  .desk-main {padding-top:18px}
+}
+@media(max-width:800px){
+  .workspace .staff-grid {grid-template-columns:minmax(0,1fr)}
+  .workspace .case-list {max-height:275px}
+  .desk-stats {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px}
+  .desk-stats button {padding:14px;gap:6px}
+  .desk-stats button:nth-child(-n+2) {border-bottom:1px solid var(--line)}
+  .desk-stats button:nth-child(2) {border-right:0}
+  .desk-stats span {font-size:12px;gap:6px}
+  .case-track li {font-size:10px}
+  .workspace .staff-heading {align-items:center;flex-wrap:nowrap}
+  .workspace .staff-heading button {padding:9px}
+  .workspace .case-detail {padding:16px}
+  .workload {padding:16px}
+}
+@media(max-width:420px){
+  .desk-stats span svg {display:none}
+  .workspace .staff-wrap {padding-inline:12px}
+  .workspace .kind-tabs button {font-size:11px}
+  .workspace header .brand {font-size:17px}
+  .workspace header .brand .mark {max-width:23px}
+  .workspace .case-track li {font-size:9px}
+}

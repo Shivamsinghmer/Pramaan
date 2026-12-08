@@ -28,11 +28,12 @@ const specificService = {
 // Services without a matching department require human review. Avoid
 // interpreting an irrigation supply as drinking water or a bus fare as roads.
 const otherServices = [
+  /(?:सरकारी|प्राइमरी) स्कूल.{0,32}(?:मास्टर|शिक्षक|बच्चन|लड़िकों)|मनरेगा.{0,55}(?:मजदूरी|मजूरी)|(?:आमास|आवास).{0,20}किस्त|(?:खतौनी|खतौली|खटोली).{0,24}पुराना.{0,14}दर्ज/iu,
   /(?:आय|आमदनी|जाति|जन्म|मृत्यु|निवास|दिव्यांगता) (?:के )?प्रमाण\s*पत्र|पासपोर्ट.{0,24}(?:जांच|जाँच|सत्यापन)/iu,
   /(?:पेंशन|पेनशन|पेसन).{0,24}(?:जांच|जाँच|किस्त|सत्यापन)|(?:आवास|मकान).{0,18}(?:किस्त|किश्त)/iu,
   /(?:सींचाई|सिंचाई|सिँचाई) (?:का|की|के) पानी|कारखाने की चिमनी|(?:खतौनी|खसरा).{0,30}दर्ज/iu,
   /बस.{0,26}(?:टिकट|कंडक्टर|किराय)|सरकारी बस बंद|(?:पुस्तकालय|लाइब्रेरी).{0,20}(?:रैंप|रैम्प|रैप)/iu,
-  /(?:हादस|दुर्घटना|गाड़ी.{0,10}[पफ][ंँ]स).{0,64}(?:एम्बुलेंस|एंबुलेंस)|डॉक्टर (?:नहीं आए|गायब|अनुपस्थित)/iu,
+  /(?:हादस|दुर्घटना|गाड़ी.{0,18}[पफ][ंँ]स).{0,64}(?:एम्बुलेंस|एंबुलेंस)|डॉक्टर (?:नहीं आए|गायब|अनुपस्थित)/iu,
   /\b(?:pension payment|birth certificate|passport verification|irrigation water|bus fare)\b/iu,
 ];
 
@@ -48,6 +49,10 @@ export function localClassification(value) {
   ]).sort((a,b) => b[1]-a[1]);
   // A list of unrelated keywords is sometimes produced for unclear speech.
   if (score.filter(([,hits])=>hits>0).length>=4) return null;
+  if (/(?:मेन|मैन|मैं)\s*होल.{0,50}(?:मोटरसाइकिल|बाइक|स्कूटर)/iu.test(text)) return 'roads';
+  if (/पानी (?:का|को|के) .{0,10}पाइप.{0,16}जोर से/u.test(text)) return 'water';
+  if (/کھلے سے مر.{0,20}پھنس/u.test(text)) return 'sanitation';
+  if (/तूरेदान|कूड़ेदान|कूड़ादान|डस्टबिन|dustbin|trash bin/iu.test(text)) return 'sanitation';
   if (childCentre.test(text)) return 'anganwadi';
   if (drainage.test(text) && /पानी|پانی|road|सड़क|سڑک/iu.test(text)) return 'sanitation';
   const [first,second] = score;

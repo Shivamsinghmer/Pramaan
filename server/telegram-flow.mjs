@@ -1,4 +1,4 @@
-import { signals } from './triage.mjs';
+import { localClassification, signals } from './triage.mjs';
 import { dateLabel } from './followups.mjs';
 import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
@@ -123,8 +123,58 @@ function review(state, t) {
   return { text: `${details.join('\n\n')}\n\n${t.review}`, choices: [t.confirm, t.edit, t.cancel] };
 }
 
+const voiceChecks = {
+  en: {
+    heard:'I heard', ask:'Did I understand the problem correctly? Is anyone in immediate danger?',
+    caution:'If anyone is in danger, move away and call 112 now.',
+    accept:'Correct, no immediate danger', danger:'Correct, immediate danger',
+    retry:'If anything is wrong, send a new voice note or choose Edit complaint and type it again.',
+    unclear:'I couldn’t identify one service. Describe one problem at a time, or confirm district review if the wording is right.',
+    services:{water:'Drinking water',power:'Electricity',roads:'Roads',ration:'Ration',sanitation:'Sanitation',anganwadi:'Anganwadi',other:'District review'},
+    urgency:{routine:'Routine',urgent:'Urgent','time-sensitive':'Time-sensitive',emergency:'Possible emergency'},
+  },
+  hi: {
+    heard:'मैंने यह सुना', ask:'क्या समस्या सही समझी? क्या किसी को अभी खतरा है?',
+    caution:'अगर अभी खतरा है तो सुरक्षित जगह जाएँ और तुरंत 112 पर कॉल करें।',
+    accept:'सही है, अभी खतरा नहीं', danger:'सही है, अभी खतरा है',
+    retry:'कुछ गलत है तो नया ऑडियो भेजें या शिकायत सुधारें चुनकर दोबारा लिखें।',
+    unclear:'विभाग साफ़ नहीं है। एक बार में एक समस्या बताइए। अगर बात सही है तो ज़िला समीक्षा की पुष्टि कर सकते हैं।',
+    services:{water:'पेयजल',power:'बिजली',roads:'सड़क',ration:'राशन',sanitation:'सफ़ाई',anganwadi:'आँगनवाड़ी',other:'ज़िला समीक्षा'},
+    urgency:{routine:'सामान्य',urgent:'अत्यावश्यक','time-sensitive':'समय सीमित',emergency:'संभावित आपात स्थिति'},
+  },
+  ur: {
+    heard:'میں نے یہ سنا', ask:'کیا مسئلہ درست ہے؟ کیا کسی کو ابھی خطرہ ہے؟',
+    caution:'اگر فوری خطرہ ہے تو محفوظ جگہ جائیں اور فوراً 112 پر کال کریں۔',
+    accept:'درست ہے، فوری خطرہ نہیں', danger:'درست ہے، فوری خطرہ ہے',
+    retry:'غلطی ہو تو دوبارہ آڈیو بھیجیں یا ترمیم کریں کا انتخاب کر کے لکھیں۔',
+    unclear:'محکمہ واضح نہیں۔ ایک مسئلہ بتائیں یا بات درست ہو تو ضلعی جائزے کی تصدیق کریں۔',
+    services:{water:'پینے کا پانی',power:'بجلی',roads:'سڑک',ration:'راشن',sanitation:'صفائی',anganwadi:'آنگن واڑی',other:'ضلعی جائزہ'},
+    urgency:{routine:'عام',urgent:'فوری','time-sensitive':'وقت محدود',emergency:'ممکنہ ہنگامی حالت'},
+  },
+};
+
+function checkVoice(state,t) {
+  const {language,description,emergency,restricted}=state;
+  const v=voiceChecks[language];
+  const category=localClassification(description);
+  const signal=signals(description);
+  const hazard = {
+    power:['Is there a fallen wire, fire or electric shock risk?', 'क्या तार गिरा है, आग लगी है या करंट लगने का खतरा है?', 'کیا تار گرا ہے، آگ لگی ہے یا کرنٹ کا خطرہ ہے؟'],
+    anganwadi:['Is a child hurt or in danger?', 'क्या कोई बच्चा घायल है या खतरे में है?', 'کیا کوئی بچہ زخمی یا خطرے میں ہے؟'],
+    sanitation:/sewer|drain|manhole|सीवर|नाली|नाला|سیور|نالی/iu.test(description)&&['Is anyone trapped or at risk of falling in?', 'क्या कोई फँसा है या गिरने का खतरा है?', 'کیا کوئی پھنسا ہے یا گرنے کا خطرہ ہے؟'],
+  }[category]?.[language==='hi'?1:language==='ur'?2:0];
+  const routing=[v.services[category||'other'],v.urgency[emergency?'emergency':signal.priority],
+    (restricted||signal.sensitive)&&privateButton[language]].filter(Boolean).join(' · ');
+  return {
+    text:[emergency&&t.emergency,v.heard+' — “'+description+'”',routing,!category&&v.unclear,hazard||v.ask,!emergency&&v.caution,v.retry].filter(Boolean).join('\n\n'),
+    choices:[emergency?v.danger:v.accept,...(!emergency?[dangerButton[language]]:[]),
+      ...(!restricted&&!signal.sensitive?[privateButton[language]]:[]),t.edit,t.cancel],
+  };
+}
+
 function prompt(state, t) {
   if (state.lookup || state.step === 'reference') return { text: t.lookup, choices: [t.cancel] };
+  if (state.step === 'voiceCheck') return checkVoice(state,t);
   if (state.step === 'review') return review(state, t);
   if (optional(state.step) || state.step==='location') return {question:state.step,text:question(state),choices:optional(state.step)?[skipLabel(state),t.cancel]:[t.cancel]};
   if (state.step === 'description') return { text: t.description, choices: [t.cancel] };
@@ -210,17 +260,38 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   if (command === 'report' || command === 'edit') {
     delete current.lookup;
     if (command === 'edit' || !current.step || current.step === 'reference') {
-      return { state: { language: current.language, step: 'description' }, reply: { text: t.description, choices: [t.cancel] } };
+      return { state: { language: current.language, restricted:current.restricted, flagged:current.flagged, step: 'description' }, reply: { text: t.description, choices: [t.cancel] } };
     }
     return { state: current, reply: prompt(current, t) };
   }
-  if (danger) {
+  // Never let a location, a spoken yes or a stale submit button validate an ASR guess.
+  if (current.step === 'voiceCheck' && current.lookup && danger) delete current.lookup;
+  if (current.step === 'voiceCheck' && !current.lookup && !voice) {
+    const v=voiceChecks[language];
+    if (message===(current.emergency?v.danger:v.accept)) {
+      const next=advance(current);
+      const reply=prompt(next,t);
+      if(next.emergency) reply.text=t.emergency+'\n\n'+(next.step==='location'?t.emergencyLocation:reply.text);
+      return {state:next,reply};
+    }
+    if (/^(?:wrong|incorrect|no|गलत|नहीं|غلط|نہیں)$/iu.test(normalized)) {
+      return {state:{language,step:'description',restricted:current.restricted,flagged:current.flagged},reply:{text:t.description,choices:[t.cancel]}};
+    }
+    const next=danger?{...current,emergency:true,flagged:true}:current;
+    return {state:next,reply:checkVoice(next,t)};
+  }
+  if (voice && !current.lookup && (!current.step || ['description','voiceCheck'].includes(current.step))) {
+    if(command==='confirm'||acknowledgement.test(normalized))return {state:current,reply:prompt(current,t)};
+    const next={language,step:'voiceCheck',description:message,restricted:current.restricted,flagged:current.flagged,emergency:danger||!!current.flagged};
+    return {state:next,reply:checkVoice(next,t)};
+  }
+  if (danger || (current.flagged && !current.description && !command)) {
     if (current.description) {
       const next=advance({...current,impact:[current.impact,message].filter(Boolean).join('\n'),emergency:true});
       const reply=prompt(next,t);
       return {state:next,reply:{...reply,text:t.emergency+'\n\n'+reply.text}};
     }
-    const next = { language: current.language, step: 'location', description: message, emergency: true };
+    const next = { language: current.language, restricted:current.restricted, step: 'location', description: message, emergency: true };
     return { state: next, reply: { text: `${t.emergency}\n\n${t.emergencyLocation}`, choices: [t.cancel] } };
   }
   if (current.lookup || current.step === 'reference') return { state: current, reply: prompt(current, t) };
@@ -242,11 +313,5 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     return {state:current,reply:{...prompt(current,t),text:current.step==='timing'?t.timingLimit:current.step==='impact'?t.description:t.locationLimit}};
   const next=interview(current,message);
   const reply=prompt(next,t);
-  if(voice && !current.description && next.step!=='review'){
-    const heard=language==='hi'?'मैंने यह सुना':language==='ur'?'میں نے یہ سنا':'I heard';
-    const correct=language==='hi'?'गलत सुना तो /edit भेजकर दोबारा बताइए।':language==='ur'?'غلط ہے تو /edit بھیج کر دوبارہ بتائیں۔':'If that’s wrong, send /edit and describe it again.';
-    reply.text=heard+' — “'+message+'”\n'+correct+'\n\n'+reply.text;
-    reply.choices=[...reply.choices.slice(0,-1),dangerButton[language],privateButton[language],t.edit,t.cancel];
-  }
   return {state:next,reply};
 }

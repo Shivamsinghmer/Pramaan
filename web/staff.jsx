@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { Meter as AriaMeter } from 'react-aria-components';
 import { ThemeToggle } from './theme-toggle';
 import { Brand } from './portal-ui';
-import { ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
+import { Bell, DocumentCheck, FileSearch, UserLock, ArrowRight, ArrowRightLeft, BadgeIndianRupee, Check, ClipboardList, Inbox, KeyRound, LogOut, MapPin, RefreshCw, Search, ShieldCheck, X } from './icons';
 
 const types = { status:'Update',transfer: 'Transfer', funding: 'Funding', task: 'Other task' };
 const icons = { priority:ShieldCheck,status:Check, transfer: ArrowRightLeft, funding: BadgeIndianRupee, task: ClipboardList };
@@ -89,6 +90,44 @@ function Request({ request:r, head, send, busy, blocked }) {
   </article>;
 }
 
+// Spectrum UI Status Tracker, with case milestones instead of elapsed percentages.
+function CaseTracker({item}) {
+  const stages=['Filed','Assigned','Work','Resident','Resolved'];
+  const active=item.status==='Resolved'?5:
+    ['Awaiting confirmation','Not confirmed'].includes(item.status)?3:
+    ['Site visited','In progress','Disputed'].includes(item.status)?2:item.officer?1:0;
+  return <ol className="case-track" aria-label="Case progress">
+    {stages.map((label,i)=><li key={label} data-done={i<active} aria-current={i===active?'step':undefined}>
+      <span>{i<active?<Check size={12}/>:i+1}</span>{label}
+    </li>)}
+  </ol>;
+}
+
+// BoardUI Meter, adapted to show relative workload, never a capacity limit.
+function LoadMeter({officer,max}) {
+  return <AriaMeter aria-label={officer.id+' relative workload'} value={officer.load} maxValue={max}
+    valueLabel={officer.load+' points'} className="desk-meter">
+    {({percentage,valueText})=><><span><i style={{width:percentage+'%'}}/></span><b>{valueText}</b></>}
+  </AriaMeter>;
+}
+
+function Workload({loads,desks,openOfficer}) {
+  const max=Math.max(1,...loads.map(o=>o.load));
+  return <section className="workload">
+    <h2>Department workload</h2>
+    <p>Bars compare each officer with the highest current load. An emergency counts as 4 points, urgent 3, time-sensitive 2, routine 1 and resident confirmation ½.</p>
+    <div>{Object.values(desks).map(d=>{
+      const team=loads.filter(o=>o.desk===d);
+      return <section key={d}><h3>{d}<small>{team.length} active</small></h3>
+        {team.map(o=><div className="load-line" key={o.id}>
+          <button onClick={()=>openOfficer(o.id)}>{o.id}<small>{o.open} open</small><ArrowRight size={14}/></button>
+          <LoadMeter officer={o} max={max}/>
+        </div>)}
+        {!team.length&&<small>No active officer</small>}</section>;
+    })}</div>
+  </section>;
+}
+
 function Dashboard({ data, send, busy }) {
   const { user, cases, requests, desks, loads } = data;
   const [tab, setTab] = useState(user.demo ? 'all' : 'queue');
@@ -99,62 +138,85 @@ function Dashboard({ data, send, busy }) {
   const open = cases.filter(c => c.status !== 'Resolved');
   const next = open.find(c=>c.status!=='Awaiting confirmation');
   const awaiting = new Set(pending.map(r => r.complaint));
-  const tabs = {...(user.demo ? {all:'All cases ('+cases.length+')'} : {}),queue:'Open cases', pending:'Awaiting approval', alerts:'Alerts ('+open.filter(c=>c.alert).length+')', history:'Decisions', resolved:'Resolved'};
-  const rows = tab === 'all' ? cases : tab === 'history' ? requests.filter(r => r.state !== 'pending') :
-    tab === 'alerts' ? open.filter(c=>c.alert) : tab === 'pending' ? open.filter(c => awaiting.has(c.id)) :
-    tab === 'resolved' ? cases.filter(c => c.status === 'Resolved') : open;
-  const visible = rows.filter(c => (tab === 'history' || !priority || c.priority === priority) &&
-    [c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const resolved=cases.filter(c=>c.status==='Resolved');
+  const approvals=open.filter(c=>awaiting.has(c.id));
+  const decisions=requests.filter(r=>r.state!=='pending');
+  const alerts=open.filter(c=>c.alert);
+  const emergency=open.filter(c=>c.priority==='emergency');
+  const [owner,setOwner]=useState('');
+  const [funding,setFunding]=useState(false);
+  const funds=pending.filter(r=>r.kind==='funding');
+  const tabs=[
+    ...(user.demo?[['all','All cases',ClipboardList,cases]]:[]),
+    ['queue',user.head?'District queue':'My queue',Inbox,open],
+    ['pending',user.head?'Approvals':'Awaiting approval',DocumentCheck,approvals],
+    ['alerts','Alerts',Bell,alerts],['history','Decisions',FileSearch,decisions],['resolved','Resolved',Check,resolved],
+    ...(user.head?[['workload','Workload',UserLock,loads]]:[]),
+  ];
+  const [,title,,rows]=tabs.find(([key])=>key===tab);
+  const visible=rows.filter(c=>(!owner||c.officer===owner)&&(!funding||funds.some(f=>f.complaint===c.id))&&
+    (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item = visible.find(c => c.id === selected) || visible[0];
-  const history = item ? requests.filter(r => r.complaint === item.id).sort((a,b) => Number(b.state==='pending')-Number(a.state==='pending')) : [];
+  const details=useRef(null);
+  function navigate(key,options={}){
+    setTab(key);select(options.id||'');search('');filter(options.priority||'');setOwner(options.owner||'');setFunding(!!options.funding);
+  }
+  function showCase(id){
+    select(id);
+    if(window.matchMedia('(max-width: 800px)').matches) details.current?.focus();
+  }
+  const history = item ? requests.filter(r => r.complaint === item.id).sort((a,b) => Number(b.state==='pending')-Number(a.state==='pending') || (funding ? Number(b.kind==='funding')-Number(a.kind==='funding') : 0)) : [];
   const waiting = history.filter(r => r.state === 'pending');
-  return <>
+  const metrics=[
+    ['Open cases',open.length,Inbox,'queue',{}],
+    ['Emergencies',emergency.length,Bell,'queue',{priority:'emergency'}],
+    [user.head?'To approve':'Pending requests',pending.length,DocumentCheck,'pending',{}],
+    ['Funding requested',rupees(funds.reduce((sum,r)=>sum+Number(r.amount||0),0)),BadgeIndianRupee,'pending',{funding:true}],
+  ];
+  return <div className="desk-shell">
+    <aside className="desk-side">
+      <div className="desk-id"><span>{user.head?'DH':'OF'}</span><div><b>{user.head?'District head':'Officer'}</b><small>{user.id}</small></div></div>
+      <nav aria-label="Workspace">{tabs.map(([key,label,Icon,list])=>
+        <button key={key} aria-pressed={key===tab} onClick={()=>navigate(key)}><Icon size={17}/>{label}<span>{list.length}</span></button>)}</nav>
+      {next&&<button className="next-case" onClick={()=>navigate('queue',{id:next.id})}><small>Next in queue <ArrowRight size={15}/></small>
+        <strong>{next.category}</strong><span>{next.location}</span><b className={'pill '+next.priority}>{priorities[next.priority]}</b></button>}
+    </aside>
+    <div className="desk-main">
     {user.demo && <div className="demo-banner"><strong>Demo workspace</strong> Sample reports and evidence. No residents will be contacted.</div>}
-    <div className="staff-heading"><div><small>KANPUR NAGAR / {user.head ? 'DISTRICT HEAD' : 'OFFICER'}</small>
-      <h1>{user.head ? 'District overview' : desks[user.desk]}</h1></div>
-      <button className="secondary" disabled={busy} onClick={() => send({action:'load'}, 'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
+    <div className="staff-heading"><div><small>KANPUR NAGAR / {user.head?'DISTRICT HEAD':'OFFICER'}</small>
+      <h1>{user.head?'District overview':desks[user.desk]}</h1></div>
+      <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
     </div>
-    <div className="staff-metrics">{[['Open cases',open.length],['Emergencies',open.filter(c=>c.priority==='emergency').length],['Pending requests',pending.length],['Funding requested',rupees(pending.reduce((sum,r)=>sum+(r.amount||0),0))]].map(([label,count]) =>
-      <div key={label}><span>{label}</span><b>{count}</b></div>)}</div>
-    {user.head && <details className="mt-4 rounded-xl border border-border bg-popover p-4">
-      <summary className="cursor-pointer font-bold">Department workload · {loads.length} active officers</summary>
-      <p className="my-3 text-sm">Emergency 4 points · Urgent 3 · Time-sensitive 2 · Routine 1 · Awaiting confirmation ½</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.values(desks).map(d=>{
-        const team=loads.filter(o=>o.desk===d);
-        return <div key={d} className="rounded-lg bg-card p-3"><b>{d} · {team.length}</b>
-          {team.map(o=><button key={o.id} className="mt-2 text-sm text-foreground" onClick={()=>{setTab('queue');filter('');search(o.id);select('');}}>{o.id} · {o.open} open · {o.load} pts</button>)}
-          {!team.length && <small>No active officer</small>}</div>;
-      })}</div>
-    </details>}
-    {next && <button className="mt-4 text-left text-foreground" onClick={()=>{setTab('queue');filter('');search('');select(next.id);}}>Next case · {priorities[next.priority]} · {next.category} · {next.location} <ArrowRight size={15}/></button>}
-    <div className="staff-tabs">{Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={key===tab} onClick={()=>{ setTab(key);select('');search('');filter(''); }}>{label}</button>)}</div>
+    <div className="desk-stats">{metrics.map(([label,value,Icon,key,options])=>
+      <button key={label} onClick={()=>navigate(key,options)}><span><Icon size={16}/>{label}</span><strong>{value}</strong></button>)}</div>
+    {tab==='workload'?<Workload {...{loads,desks}} openOfficer={owner=>navigate('queue',{owner})}/>:
     <div className="staff-grid">
       <section className="queue-panel" aria-label="Case list">
+        <div className="queue-heading"><h2>{funding?'Funding requests':owner||title}</h2><span>{visible.length}</span>
+          {(query||priority||owner||funding)&&<button onClick={()=>navigate(tab)}>Clear filters</button>}</div>
         <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Search cases"/></label>
         {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>filter(e.target.value)}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
-        <small className="queue-label">{visible.length} {tab==='history' ? 'decisions' : 'cases · Highest urgency first, then oldest'}</small>
-        <div className="case-list">{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>select(c.id)}>
-          <span className="staff-row"><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span><small>{stamp(c.createdAt || c.decided)}</small></span>
-          <b>{c.category || requestTitle(c)}</b><span>{c.location || c.complaint}</span>
-          {c.category && <small>{c.id}{awaiting.has(c.id) ? ' · Pending approval' : ''}<br/>{c.alert || c.status} · Due {c.dueAt ? stamp(c.dueAt) : 'unknown'}</small>}
+        <small className="queue-label">{tab==='history'?'Decision history':'Highest urgency first, then oldest'}</small>
+        <div className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
+          <span className="staff-row"><b>{c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span></span>
+          <span className="queue-address">{c.location || c.complaint}</span>
+          <small>{c.category?(c.alert||(awaiting.has(c.id)?'Pending approval':c.status)):c.author} · {stamp(c.createdAt || c.decided)}</small>
         </button>)}</div>
       </section>
-      <section className="case-detail" aria-label="Case details">
+      <section ref={details} tabIndex={-1} className="case-detail" aria-label="Case details">
         {!item ? <div className="staff-empty"><Inbox size={36}/><h2>{query || priority ? 'No matches' : 'Nothing here yet'}</h2><p>{query || priority ? 'Try changing your search or priority.' : 'Refresh to check for new activity.'}</p></div> :
         tab === 'history' ? <><small>{item.complaint}</small><Request key={item.id} request={item} send={send} busy={busy}/></> :
-        <div key={item.id}>
+        <div key={item.id} className="desk-reveal">
           <div className="staff-row"><small>{item.id}</small><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
+          <CaseTracker item={item}/>
           <p className="complaint-text">{item.description || 'No description available.'}</p>
           {item.hasCallback && <ResidentCallback key={item.id} complaint={item.id} send={send} busy={busy}/>}
           {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
           {item.impact && <p>Resident impact · {item.impact}</p>}
           {item.site && <p>Landmark · {item.site}</p>}
           {item.when && <p>Reported timing · {item.when}</p>}
-          <small>{item.desk} · {item.status} · {stamp(item.createdAt)}</small>
-          <p className="mt-3">Assigned to · {item.officer || 'Unassigned'}</p>
-          <p>Estimated completion · {stamp(item.dueAt)}</p>
-          <small>{user.demo ? 'Simulated resident' : item.linked ? 'Resident linked' : 'No resident channel linked'} · {item.attempts || 0}/5 follow-ups</small>
+          <dl className="case-facts">{[['Status',item.status],['Assigned to',item.officer||'Unassigned'],['Department',item.desk],['Estimated completion',stamp(item.dueAt)],['Filed',stamp(item.createdAt)],['Follow-ups',(item.attempts||0)+'/5 · '+(user.demo?'Simulated':item.linked?'Resident linked':'No linked channel')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {item.alert && <p className="staff-notice error">{item.alert}</p>}
           {item.feedback && <p className="mt-3">Resident response · {item.feedback} · {stamp(item.feedbackAt)}</p>}
           {item.simulation && !waiting.length && <section className="simulation">
@@ -175,8 +237,9 @@ function Dashboard({ data, send, busy }) {
           {history.map(r=><Request key={r.id} request={r} head={user.head} send={send} busy={busy} blocked={(r.kind==='transfer'||r.proposed==='Awaiting confirmation') && waiting.length>1}/>)}
         </div>}
       </section>
+    </div>}
     </div>
-  </>;
+  </div>;
 }
 
 function ResidentCallback({complaint,send,busy}){
@@ -225,7 +288,7 @@ export default function Staff() {
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }
     finally { setBusy(false); }
   }
-  return <main className="staff">
+  return <main className={data?"staff workspace":"staff"}>
     <header><div className="staff-wrap staff-row"><Brand/><ThemeToggle/>
       {data ? <div className="staff-row"><button className="secondary" disabled={busy} onClick={()=>send({action:'load'},null,!demo)}>{demo?'Live cases':'Demo cases'}</button><button disabled={busy} onClick={logout}><LogOut size={16}/>Sign out</button></div> : <a href="/" className="resident-link">Resident portal <ArrowRight size={16}/></a>}</div></header>
     <div className="staff-wrap">

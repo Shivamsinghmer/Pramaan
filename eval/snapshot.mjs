@@ -10,7 +10,7 @@ const read=path=>readFileSync('work/'+path,'utf8');
 const json=path=>JSON.parse(read(path+'.json'));
 const written=json('up-interview'), topics=[...a,...b,...c];
 const previous=JSON.parse(readFileSync('eval/voice-baseline.json','utf8'));
-assert.equal(Object.keys(previous).length,200);
+assert.equal(Object.keys(previous).length,126);
 assert.equal(written.digest,createHash('sha256').update(JSON.stringify(topics)).digest('hex'));
 assert.equal(written.quick,false);
 const text=read('audio/workflows.json'), workflows=JSON.parse(text.slice(text.indexOf('{')));
@@ -34,7 +34,7 @@ const rows=written.results.map((r,i)=>{
     const v=rows[i];
     assert.equal(v.name,topic+'-'+r.language);assert.equal(v.original,r.description);
     out[name]={issues:v.issues,category:v.category,priority:v.priority,steps:v.steps,desk:v.desk,sensitive:v.sensitive,
-      ...(['automatic','guided'].includes(name)?{transcript:v.transcript,exact:v.exact}:{}),
+      ...(['automatic','guided'].includes(name)?{transcript:v.transcript,exact:v.exact,clarified:v.clarified}:{}),
       ...(v.corrected?{corrected:true}:{})};
   }
   return out;

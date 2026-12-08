@@ -120,6 +120,7 @@ test('voice residents can flag an immediate hazard or restrict access without ty
   await sendTurn(session,'2','शिकायत गोपनीय रखें');
   const safety=await sendTurn(session,'3','अभी खतरा है');
   assert.match(safety.text,/112/);
+  await sendTurn(session,'3b','सही है, अभी खतरा है');
   const review=await sendTurn(session,'4','गोविंद नगर');
   assert.match(review.text,/गोपनीय/);
   const result=await sendTurn(session,'5','/submit');
@@ -163,7 +164,8 @@ test('Hindi voice notes use the same draft and a spoken confirmation cannot subm
   });
 
   const [first, duplicate] = await Promise.all([telegramResponse(voice(1)), telegramResponse(voice(1))]);
-  assert.match(first.text, /कहाँ हुआ/);
+  assert.match(first.text, /अभी खतरा/);
+  assert.match((await telegramResponse({update_id:100,message:{chat,text:'सही है, अभी खतरा नहीं'}})).text,/कहाँ हुआ/);
   assert.deepEqual(first, duplicate);
   assert.deepEqual(await telegramResponse(voice(1)), first);
   assert.equal(sttCalls, 1);
@@ -195,7 +197,8 @@ test('English audio works and a transcription error preserves the active draft',
     if (failTranscription) return new Response(null, { status: 503 });
     return Response.json({ transcript: 'There has been no water supply since yesterday.', language_code: 'en-IN' });
   });
-  assert.match((await telegramResponse(audio(1))).text, /Where did this happen/);
+  assert.match((await telegramResponse(audio(1))).text, /immediate danger/);
+  assert.match((await telegramResponse({update_id:100,message:{chat,text:'Correct, no immediate danger'}})).text,/Where did this happen/);
   failTranscription = true;
   assert.match((await telegramResponse(audio(2))).text, /Please type your reply/);
   const textTurn = (update_id, text) => telegramResponse({ update_id, message: { chat, text } });
@@ -307,4 +310,62 @@ test('the city alone is too broad, and a new landmark can supply the missing tim
     await sendTurn(session, '4', 'Beside the library. It has been dry since yesterday.');
     assert.equal(await step(), 'impact');
   }
+});
+
+test('voice clarification blocks stale submission, supports re-recording and separates danger from consent',async()=>{
+  const session='telegram:993940';
+  let id=0;
+  const send=(text,voice=false)=>sendTurn(session,String(++id),text,undefined,{voice,detectedLanguage:'hi'});
+  const draft=async()=>(await store.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session])).rows[0].data;
+  const first=await send('बिजली के खम्भे में करंट है।',true);
+  assert.match(first.text,/112/);
+  assert.ok(!first.choices.includes('सही है, अभी खतरा नहीं'));
+  for(const input of ['/submit','हाँ','गोविंद नगर','सही है, अभी खतरा नहीं']) {
+    assert.doesNotMatch((await send(input)).text,/PRM-/);
+    assert.equal((await draft()).step,'voiceCheck');
+  }
+  await send('हाँ',true);
+  assert.equal((await draft()).step,'voiceCheck');
+  const second=await send('खम्भे का नंबर मिट गया है, करंट नहीं है।',true);
+  assert.ok(second.choices.includes('सही है, अभी खतरा नहीं'));
+  assert.match((await draft()).description,/नंबर/);
+  await send('अभी खतरा है');
+  assert.equal((await draft()).step,'voiceCheck');
+  await send('शिकायत सुधारें');
+  await send('बच्चा नाली में है।',true);
+  assert.equal((await draft()).emergency,true);
+  await send('सही है, अभी खतरा है');
+  assert.equal((await draft()).step,'location');
+  await send('/cancel');
+});
+
+test('all seven previously mismatched safety transcripts pause and let the resident escalate or reject',async()=>{
+  const missed=['बिजली कोटा दुटी के परो है, मामे अब भूकरनते।','बिजली माले तोरा सपर मरमाग लाग है, दोआ नूठत है।','कूले सीमर मालरिका पंसिगा ओफई बाफर आईन इक्रिपामत।','आंगनवाड़ी को चापाकल एक लड़का पर पानी है।'];
+  const alarms=['बिजली के खंभा में करंट जाइके लागत, खाली नंबर मिसाइल बा।','बिजली के खम्बे पे करंट आई लगो, बस नंबर 1000 है।','बिजली के खम्बा मा करंट आई लगत, खाली नंबर मिटि जावथे।'];
+  const before=await store.query('SELECT count(*) FROM pramaan_complaints');
+  for (const [index,note] of [...missed,...alarms].entries()) {
+    let turn=0;
+    const session='telegram:'+(994100+index);
+    const send=(text,voice=false)=>sendTurn(session,String(++turn),text,undefined,{voice,detectedLanguage:'hi'});
+    const first=await send(note,true);
+    assert.match(first.text,/112/);
+    assert.match((await send('/submit')).text,/112/);
+    if(index<missed.length){
+      const warning=await send('अभी खतरा है');
+      assert.match(warning.text,/प्रमाण आपातकालीन मदद नहीं भेज सकता/);
+      assert.match((await send('सही है, अभी खतरा है')).text,/सुरक्षित/);
+      await send('गोविंद नगर');
+      const {rows:[draft]}=await store.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+      assert.equal(draft.data.emergency,true);
+      assert.equal(draft.data.step,'review');
+    } else {
+      assert.ok(!first.choices.includes('सही है, अभी खतरा नहीं'));
+      await send('गलत');
+      assert.doesNotMatch((await send('/submit')).text,/PRM-/);
+      const {rows:[draft]}=await store.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+      assert.equal(draft.data.description,undefined);
+    }
+    await send('/cancel');
+  }
+  assert.deepEqual((await store.query('SELECT count(*) FROM pramaan_complaints')).rows,before.rows);
 });

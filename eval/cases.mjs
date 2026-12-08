@@ -412,7 +412,10 @@ export const cases = [
       const spoken = fixture.media('hindi-intake', description, 'hi-IN');
       const [initial, retry] = await Promise.all([telegram(spoken, 21), telegram(spoken, 21)]);
       assert.deepEqual(initial, retry);
-      assert.match(initial.text, /कहाँ हुआ/);
+      assert.match(initial.text,/अभी खतरा/);
+      assert.match((await telegram('/submit', 210)).text,/अभी खतरा/);
+      assert.equal((await fixture.complaints()).length,0);
+      assert.match((await telegram('सही है, अभी खतरा नहीं', 211)).text, /कहाँ हुआ/);
       assert.equal(fixture.operations.filter(operation => operation === 'sarvam.transcribe').length, 1);
       const next = await telegram(fixture.media('hindi-location', 'गोविंद नगर', 'hi-IN'), 22);
       await telegramReview(telegram, next);
@@ -433,7 +436,8 @@ export const cases = [
       const telegram = fixture.telegram();
       const description = 'The handpump has provided no drinking water since yesterday.';
       const initial = await telegram(fixture.media('english-intake', description, 'en-IN'));
-      assert.match(initial.text, /Where did this happen/);
+      assert.match(initial.text,/immediate danger/);
+      assert.match((await telegram('Correct, no immediate danger')).text,/Where did this happen/);
       const [before] = await fixture.sessions();
       const error = await telegram(fixture.media('failed-audio', '', 'en-IN', { status: 503 }));
       assert.match(error.text, /type your reply/i);

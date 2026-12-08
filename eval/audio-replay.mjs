@@ -72,6 +72,20 @@ try {
      check(calls===before+1,'audio');
      let state=await draft();
      let expected=current.text;
+     // Try to bypass clarification, then accept the bot's own prediction,
+     // never the expected service, urgency or original words from the fixture.
+     const guess=reply.reply_markup?.keyboard[0]?.[0]?.text;
+     const immediate=!!state?.emergency && reply.text.includes('112');
+     if(state?.step==='voiceCheck' && guess){
+       const blocked=await send('/submit');
+       const held=await draft();
+       row.clarified=held?.step==='voiceCheck' && held.description===current.text.normalize("NFKC").trim() &&
+         !blocked.text.includes('PRM-') && reply.text.includes(held.description) && reply.text.includes('112') &&
+         !!reply.reply_markup.keyboard.flat().some(b=>/खतरा है|فوری خطرہ ہے|immediate danger/i.test(b.text));
+       reply=await send(guess);
+       state=await draft();
+     }
+     check(row.clarified,'clarification');
      if(mode==='corrected' && !row.exact){
        // Separate assisted-recovery test. A resident supplies the correct written
        // description after hearing a mismatch. Never count it as ASR accuracy.
@@ -81,7 +95,7 @@ try {
        expected=original;
        row.corrected=true;
      }
-     check(reply.text.includes('112')===(priority==='emergency'),'safety');
+     check((row.corrected?reply.text.includes('112'):immediate)===(priority==='emergency'),'safety');
      if(!state?.description){issues.push('unrecognized');continue;}
      check(normal(state.description)===normal(expected),'capture');
      const steps=row.steps=[];
