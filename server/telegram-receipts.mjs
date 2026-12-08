@@ -36,7 +36,18 @@ export async function redeemTelegramReceipt(session, updateId, token, hindi) {
     const now = Date.now();
     const { rows: [receipt] } = await tx.query(`DELETE FROM pramaan_telegram_receipt_links
       WHERE token_hash = $1 AND expires_at > $2 RETURNING reference`, [digest(token), now]);
-    const reply = receipt ? {
+    let record;
+    if (receipt) {
+      // Older voice filings predate the language flag. Preserve Hindi even on English Telegram clients.
+      const { rows: [row] } = await tx.query(`UPDATE pramaan_complaints c
+        SET data=c.data || jsonb_build_object('contact',$1::text,'hindi',
+          $2::boolean OR COALESCE((c.data->>'hindi')::boolean, c.data->>'description' ~ '[ऀ-ॿ]', false))
+        FROM pramaan_voice_receipts v WHERE v.complaint_id=c.id AND v.reference=$3 RETURNING c.data`,
+      [session, hindi, receipt.reference]);
+      record = row?.data;
+      if (record) hindi = record.hindi;
+    }
+    const reply = record ? {
       text: hindi
         ? `आपकी शिकायत प्रमाण में दर्ज है।\nशिकायत नंबर: ${receipt.reference}\nस्थिति देखने के लिए नीचे दिए लिंक पर अपना ट्रैकिंग पिन डालें।`
         : `Your complaint is registered with Pramaan.\nTracking number: ${receipt.reference}\nUse your tracking PIN on the status page below.`,
@@ -47,11 +58,7 @@ export async function redeemTelegramReceipt(session, updateId, token, hindi) {
         : 'This receipt link has expired or was already used. Check your complaint on Pramaan to create a fresh link.',
       webTracking: true,
     };
-    if (receipt) {
-      const {rows:[row]} = await tx.query(`UPDATE pramaan_complaints c SET data=c.data || jsonb_build_object('contact',$1::text,'hindi',$2::boolean)
-        FROM pramaan_voice_receipts v WHERE v.complaint_id=c.id AND v.reference=$3 RETURNING c.data`,[session,hindi,receipt.reference]);
-      if (row && estimate(row.data)) reply.text += '\n' + (hindi ? 'अनुमानित समाधान' : 'Estimated completion') + ' · ' + dateLabel(estimate(row.data),hindi?'hi':'en');
-    }
+    if (record && estimate(record)) reply.text += '\n' + (hindi ? 'अनुमानित समाधान' : 'Estimated completion') + ' · ' + dateLabel(estimate(record),hindi?'hi':'en');
     await tx.query('INSERT INTO pramaan_replies VALUES ($1, $2, $3, $4)', [session, updateId, JSON.stringify(reply), now]);
     return reply;
   });

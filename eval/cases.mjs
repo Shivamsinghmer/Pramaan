@@ -302,6 +302,27 @@ export const cases = [
     },
   },
   {
+    id: 'hindi-call-english-telegram',
+    title: 'A Hindi caller keeps Hindi receipts and follow-ups on an English Telegram client',
+    async run(fixture) {
+      const { body: { reference, pin } } = await fixture.voice('file', {
+        ...voiceDraft, language: 'hi', description: 'गोविंद नगर में तीन दिन से पानी नहीं आ रहा है।',
+      });
+      const session = randomUUID();
+      const web = fixture.web(session);
+      await web({ action: 'track' });
+      await web(reference);
+      await web({ voicePin: pin });
+      const link = await fixture.call('/api/telegram/receipt-link', { session, reference });
+      const payload = new URL(link.body.url).searchParams.get('start');
+      const result = await fixture.telegram(4007)({ text: '/start ' + payload, from: { language_code: 'en' } });
+      assert.match(result.text, /शिकायत नंबर/);
+      assert.match(result.text, /अनुमानित समाधान/);
+      assert.equal((await fixture.complaints())[0].data.hindi, true);
+      return { hindiReceipt: true, hindiFollowups: true };
+    },
+  },
+  {
     id: 'telegram-voice-receipt-expiry',
     title: 'Replacement and expired Telegram receipt links cannot be redeemed',
     async run(fixture) {
