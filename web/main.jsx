@@ -1,9 +1,11 @@
 'use client';
 
+import { BorderBeam } from 'border-beam';
+import { useMotionPaused } from './use-motion-paused';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp, ArrowUpRight, AudioLines, Check, CircleHelp, ClipboardList, ExternalLink, MapPin,
-  Menu, MessagesSquare, Mic, Phone, PhoneOff, Search, ShieldCheck, X, SquarePen, RotateCcw,
+  Menu, MessagesSquare, Mic, Sparkles, Phone, PhoneOff, Search, ShieldCheck, X, SquarePen, RotateCcw,
 } from 'lucide-react';
 import { Brand, Mark, Questions, HowItWorks, Spinner, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
@@ -320,6 +322,14 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
   </dialog>;
 }
 
+function AssistantBadge() {
+  const paused = useMotionPaused();
+  return <BorderBeam className="assistant-beam" size="md" colorVariant="colorful" strength={0.7}
+    theme="light" active={!paused} borderRadius={999}>
+    <p className="assistant-badge"><Sparkles size={15} aria-hidden="true"/>AI civic assistant</p>
+  </BorderBeam>;
+}
+
 export default function Pramaan() {
   const [menu,setMenu] = useState(false);
   const [mode, setMode] = useState('');
@@ -355,7 +365,7 @@ export default function Pramaan() {
         <div className="city" aria-hidden="true"/>
         <div className="hero-inner content">
           <div className="hero-copy">
-            <p className="location"><MapPin size={15} strokeWidth={2}/>Kanpur Nagar, Uttar Pradesh</p>
+            <AssistantBadge/>
             <h1 id="hero-title">How can we <em>help you?</em></h1>
             <p className="hero-description">Report a civic issue or track an existing complaint with Pramaan.</p>
           </div>

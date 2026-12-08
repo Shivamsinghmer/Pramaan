@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useMotionPaused } from './use-motion-paused';
 import { VoiceRing } from 'voice-ring';
 import { AudioLines, Phone, PhoneOff } from 'lucide-react';
 import { manageCallAudio } from './sarvam-audio.mjs';
@@ -21,18 +22,7 @@ const greeting = 'नमस्ते, मैं प्रमाण हूँ, �
 
 export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);
-  const [paused, setPaused] = useState(true);
-  useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setPaused(motion.matches || document.hidden);
-    update();
-    motion.addEventListener('change', update);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      motion.removeEventListener('change', update);
-      document.removeEventListener('visibilitychange', update);
-    };
-  }, []);
+  const paused = useMotionPaused();
   const lastCall = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');

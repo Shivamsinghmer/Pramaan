@@ -22,7 +22,7 @@ button:active:not(:disabled) {transform:scale(.97)}
 svg,.mark {flex:none;vertical-align:middle}
 .content {width:min(1192px,88%);margin-inline:auto}
 .site-header {position:relative;z-index:5}
-.header-content,.site-footer .content,.site-header nav,.brand,.staff-link,.site-footer :is(a,span),.location,.composer-buttons,.composer-buttons button,.shortcuts,.shortcuts button,.chat-heading,.chat-heading>* {display:flex;align-items:center}
+.header-content,.site-footer .content,.site-header nav,.brand,.staff-link,.site-footer :is(a,span),.composer-buttons,.composer-buttons button,.shortcuts,.shortcuts button,.chat-heading,.chat-heading>* {display:flex;align-items:center}
 .header-content,.site-footer .content,.chat-heading {justify-content:space-between}
 .header-content {height:86px}
 .brand {gap:9px;font:800 26px/1 var(--title-font);letter-spacing:-1.2px;color:var(--ink)}
@@ -37,11 +37,22 @@ svg,.mark {flex:none;vertical-align:middle}
 .city {position:absolute;z-index:-1;pointer-events:none;inset:auto 0 0;height:min(33.333vw,570px);background:url('/kanpur.webp') center bottom/100% 100% no-repeat;mix-blend-mode:multiply;opacity:.75;mask-image:linear-gradient(transparent,#000 13%,#000 90%,transparent)}
 .hero-inner {padding:clamp(56px,8.5svh,108px) 0 clamp(154px,14.6vw,245px)}
 .hero-copy>* {animation:line-in 450ms var(--ease-out) both}
-.location {justify-content:center;gap:6px;font-size:13px;font-weight:540;letter-spacing:.01em;color:#5845be;background:#f3f1ff;border:1px solid #e9e5ff;padding:6px 12px;border-radius:999px;display:inline-flex}
+.assistant-beam {width:fit-content;margin-inline:auto}
+.assistant-badge {align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:540;letter-spacing:.01em;color:#5845be;background:#f3f1ff;border:1px solid #e9e5ff;padding:7px 15px;border-radius:999px;display:flex}
 .hero h1 {font:740 clamp(50px,5.1vw,80px)/1.13 var(--title-font);letter-spacing:-.062em;animation-delay:45ms;margin:19px 0 14px}
 .hero em {font-style:normal;color:var(--accent);background:linear-gradient(105deg,#5241d7,#795af7);background-clip:text;-webkit-text-fill-color:transparent}
 .hero-description {font-size:clamp(16px,1.26vw,19px);line-height:1.55;color:#636680;letter-spacing:-.018em;animation-delay:90ms;text-wrap:balance}
-.hero-chat {width:min(756px,100%);margin:36px auto 0;text-align:left;scroll-margin-top:100px;animation:line-in 450ms 125ms var(--ease-out) both}
+.hero-chat {width:min(756px,100%);margin:36px auto 0;text-align:left;scroll-margin-top:100px;--panel-open-dur:400ms;--panel-translate-y:24px;--panel-blur:2px}
+@media(prefers-reduced-motion:no-preference){
+  .hero-chat .chat-main {animation:composer-in var(--panel-open-dur) 120ms var(--ease-out) backwards}
+  .hero-chat .shortcuts button {animation:turn-in 250ms 240ms var(--ease-out) backwards}
+  .hero-chat .shortcuts button:nth-child(2) {animation-delay:280ms}
+  .hero-chat .shortcuts button:nth-child(3) {animation-delay:320ms}
+}
+@keyframes composer-in {
+  from {opacity:0;transform:translateY(var(--panel-translate-y));filter:blur(var(--panel-blur))}
+  to {opacity:1;transform:none;filter:none}
+}
 .chat-main {min-width:0}
 .composer {background:#fff;border:1px solid #deddee;border-radius:24px;padding:20px;box-shadow:0 13px 42px #453a9e12,0 4px 10px #463c8a06,0 0 0 5px #ffffff7d;transition:border-color .18s,box-shadow .25s}
 .composer:focus-within {border-color:#a093f8;box-shadow:0 15px 40px #463a9f17,0 0 0 4px #7762ff12}
