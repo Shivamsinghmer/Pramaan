@@ -12,6 +12,7 @@ process.env.TELEGRAM_BOT_TOKEN = '10000:fake_test_token_for_local_verification';
 process.env.TELEGRAM_BOT_USERNAME = 'PramaanBBot';
 process.env.TELEGRAM_MODE = 'polling';
 process.env.SARVAM_STT_API_KEY = 'local-stt-test-key';
+process.env.VERCEL_PROJECT_PRODUCTION_URL = 'pramaan.example';
 delete process.env.DATABASE_URL;
 
 const legacy = new DatabaseSync(join(dataDir, 'complaints.sqlite'));
@@ -35,8 +36,12 @@ after(async () => {
 test('Telegram and web chat share complaint records, including imported records', async () => {
   const message = (update_id, text) => ({ update_id, message: { chat: { type: 'private', id: 17 }, text } });
   const welcome = await telegramResponse(message(1, '/start@PramaanBBot'));
-  assert.deepEqual(welcome.reply_markup.keyboard, [[{ text: 'हिंदी' }], [{ text: 'English' }]]);
-  assert.match((await telegramResponse(message(2, 'English'))).text, /report a new issue/);
+  assert.match(welcome.text, /^नमस्ते.*\n.*नई शिकायत.*शिकायत की स्थिति/);
+  assert.doesNotMatch(welcome.text, /What happened|voice note/);
+  assert.deepEqual(welcome.reply_markup.keyboard.map(([button]) => button.text), [
+    'नई शिकायत / Register a complaint', 'शिकायत की स्थिति / Track a complaint', 'हिंदी', 'English',
+  ]);
+  assert.match((await telegramResponse(message(2, 'English'))).text, /register a new complaint/);
   assert.match((await telegramResponse(message(3, '/report'))).text, /What happened/);
   assert.match((await telegramResponse(message(4, 'Garbage has accumulated on our street.'))).text, /Where did this happen/);
   assert.match((await telegramResponse(message(5, 'Govind Nagar'))).text, /When did this happen/);
@@ -47,6 +52,7 @@ test('Telegram and web chat share complaint records, including imported records'
   const id = reply.text.match(/PRM-[A-F\d]{16}/)?.[0];
   assert.ok(id);
   assert.match(reply.text, /Queued for review/);
+  assert.match(reply.text, /https:\/\/pramaan\.example\/#track-complaint/);
   const { ticket } = await sendTurn('web:test', '1', id);
   assert.equal(ticket.id, id);
   assert.equal(ticket.desk, 'Municipal sanitation');

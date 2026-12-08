@@ -2,16 +2,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Phone, PhoneOff } from 'lucide-react';
+import { manageCallAudio } from './sarvam-audio.mjs';
 
 const statusLabels = {
   connecting: 'Connecting to Sarvam…',
   connected: 'Connected',
   listening: 'Listening…',
   speaking: 'Pramaan is speaking…',
+  finishing: 'Playing the end of the call…',
 };
-const callEndedNotice = 'Call ended. A complaint is confirmed when Pramaan gives you a tracking number. You can also register or track a complaint in web chat.';
+const callEndedNotice = 'Call ended. Keep your tracking number and PIN if Pramaan gave you both. You can also register or track a complaint in web chat.';
+const interruptedNotice = 'The call connection closed. Start a new call or continue in web chat.';
+const greeting = 'नमस्ते, मैं प्रमाण हूँ। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
 
-export default function SarvamCall({ config }) {
+export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');
@@ -39,11 +43,12 @@ export default function SarvamCall({ config }) {
     setLines([]);
     setNotice('');
     setStatus('connecting');
+    onActiveChange(true);
 
     try {
       const { ConversationAgent, BrowserAudioInterface, InteractionType } = await import('sarvam-conv-ai-sdk/browser');
       if (session.current !== call) return;
-      const audio = new BrowserAudioInterface();
+      const audio = manageCallAudio(new BrowserAudioInterface());
       const startAudio = audio.start.bind(audio);
       audio.start = async callback => {
         try {
@@ -64,6 +69,7 @@ export default function SarvamCall({ config }) {
         config: {
           ...config,
           interaction_type: InteractionType.CALL,
+          initial_bot_message: greeting,
           user_identifier_type: 'custom',
           user_identifier: crypto.randomUUID(),
           input_sample_rate: 16000,
@@ -71,25 +77,32 @@ export default function SarvamCall({ config }) {
         },
         audioInterface: audio,
         stateCallback: state => {
-          if (session.current !== call) return;
-          if (state === 'error') end('The call was interrupted. Start a new call to try again.');
+          if (session.current !== call || call.finishing) return;
+          if (state === 'error') finish(interruptedNotice);
           else if (state in statusLabels) setStatus(state);
         },
         transcriptCallback: ({ role, content }) => {
           if (session.current === call && content) setLines(items => [...items, { role, content }]);
         },
-        endCallback: () => {
-          if (session.current !== call) return;
-          session.current = null;
-          setStatus('idle');
-          setNotice(callEndedNotice);
-        },
+        endCallback: () => finish(callEndedNotice),
       });
+      async function finish(message) {
+        if (session.current !== call || call.finishing) return;
+        call.finishing = true;
+        setStatus('finishing');
+        await audio.finishPlayback();
+        if (session.current === call) end(message);
+      }
       call.agent = agent;
       await agent.start();
       if (session.current !== call) return await agent.stop();
       const connected = await agent.waitForConnect(12);
-      if (!connected && session.current === call) end('Sarvam couldn’t connect. Start a new call to try again.');
+      if (!connected && !call.finishing && session.current === call) {
+        end('Sarvam couldn’t connect. Start a new call to try again.');
+      } else if (connected) {
+        await agent.waitForDisconnect();
+        await finish(interruptedNotice);
+      }
     } catch {
       if (session.current === call) end('Couldn’t start the Sarvam call. Try again or use web chat.');
     }
@@ -100,10 +113,12 @@ export default function SarvamCall({ config }) {
     session.current = null;
     setStatus('idle');
     setNotice(message);
+    onActiveChange(false);
     void active?.agent?.stop().catch(() => {});
   }
 
   return <div>
+    <p>Speak after Pramaan finishes. Look for <strong>Listening…</strong> before you answer.</p>
     {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label="Call transcript">
       {lines.map(({ role, content }, index) => <div key={index} className={`turn ${role === 'user' ? 'turn--user' : 'turn--assistant'}`}>
         <div className="bubble"><strong>{role === 'user' ? 'You' : 'Pramaan'}</strong><div>{content}</div></div>

@@ -8,6 +8,7 @@ const connectionString = process.env.DATABASE_URL?.trim();
 
 function openDatabase() {
   if (!connectionString) {
+    if (process.env.VERCEL_ENV === 'production') throw new Error('PostgreSQL is required in production.');
     mkdirSync(dataDir, { recursive: true });
     const database = new PGlite(resolve(dataDir, 'postgres'));
     return {

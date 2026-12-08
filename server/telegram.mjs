@@ -8,6 +8,9 @@ export const telegramMode = process.env.TELEGRAM_MODE || (process.env.TELEGRAM_W
 const configured = /^\d+:[a-z\d_-]{20,}$/i.test(token || '') && /^[a-z_\d]{5,32}$/i.test(username || '');
 export const telegramLink = configured && (telegramMode === 'polling' ||
   (telegramMode === 'webhook' && process.env.TELEGRAM_WEBHOOK_SECRET)) ? 'https://t.me/' + username : null;
+const productionDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+const trackingUrl = productionDomain && /^[a-z\d.-]+\.[a-z]{2,}$/i.test(productionDomain)
+  ? `https://${productionDomain}/#track-complaint` : null;
 
 const maxAudioBytes = 4 * 1024 * 1024;
 const formats = /\.(ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/i;
@@ -15,10 +18,10 @@ const voiceLimit = 'Please send an audio note of up to 30 seconds and 4 MB, or t
 const voiceUnavailable = 'Voice transcription is unavailable right now. Please type your reply. अभी ऑडियो को टेक्स्ट में बदलना उपलब्ध नहीं है। कृपया लिखकर जवाब दें।';
 const voiceUnclear = 'I couldn’t hear clear speech. Try a shorter recording or type your reply. आवाज़ साफ़ नहीं थी। छोटा ऑडियो भेजें या लिखकर जवाब दें।';
 
-function telegramMessage(chatId, { text, choices }) {
+function telegramMessage(chatId, { text, choices, webTracking }) {
   return {
     chat_id: chatId,
-    text,
+    text: webTracking && trackingUrl ? `${text}\n\n${trackingUrl}` : text,
     protect_content: true,
     ...(choices ? {
       reply_markup: { keyboard: choices.map(text => [{ text }]), resize_keyboard: true, one_time_keyboard: true },
@@ -93,7 +96,7 @@ export async function telegramResponse(update) {
   if (typeof text !== 'string' || !text.trim()) return null;
   if (text.length > 1500) return telegramMessage(chat.id, { text: 'Please shorten your message to 1,500 characters.' });
   const reply = await sendTurn(session, id, text);
-  if (speechToTextConfigured && /^\/start(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
+  if (speechToTextConfigured && /^\/help(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
     return telegramMessage(chat.id, {
       ...reply,
       text: `${reply.text}\n\nYou can send a Hindi or English voice note up to 30 seconds. Sarvam transcribes it.\nआप 30 सेकंड तक का हिंदी या अंग्रेज़ी ऑडियो भेज सकते हैं। Sarvam उसे टेक्स्ट में बदलता है।`,

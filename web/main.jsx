@@ -202,6 +202,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
   const dialog = useRef(null);
   const [active, setActive] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [callActive, setCallActive] = useState(false);
   const call = mode === 'call';
   const agentChat = mode === 'agent';
   const liveCall = call && config.voiceAgent;
@@ -210,8 +211,8 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
     dialog.current.showModal();
   }, []);
   return <dialog ref={dialog} className="mode-dialog" data-closing={closing || undefined}
-    onCancel={event => { event.preventDefault(); setClosing(true); }}
-    onClick={event => { if (event.target === dialog.current) setClosing(true); }}
+    onCancel={event => { event.preventDefault(); if (!callActive) setClosing(true); }}
+    onClick={event => { if (!callActive && event.target === dialog.current) setClosing(true); }}
     onAnimationEnd={event => {
       if (closing && event.target === dialog.current && event.animationName === 'dialog-out') {
         dialog.current.close();
@@ -219,17 +220,17 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
       }
     }} aria-labelledby="channel-title">
     <div className="dialog-content">
-      <button className="close-button" type="button" onClick={() => setClosing(true)} aria-label="Close"><X size={20} /></button>
+      <button className="close-button" type="button" disabled={callActive} onClick={() => setClosing(true)} aria-label="Close"><X size={20} /></button>
       <div className={`channel-icon ${call ? 'voice-icon' : 'message-icon'}`}>{call ? <Phone size={22} /> : <MessagesSquare size={22} />}</div>
       <h2 id="channel-title">{call ? 'Try a call' : agentChat ? 'Chat with Pramaan' : 'Message Pramaan'}</h2>
       <p>{call ? (embed || liveCall ? 'Speak with the Sarvam agent in your browser.' : 'Try a simulated call in your browser. You can speak or type during the demo.') : agentChat ? 'Chat with the connected Sarvam agent.' : 'Report an issue or check a complaint reference from your messaging app.'}</p>
-      {liveCall && <SarvamCall config={config.voiceAgent} />}
+      {liveCall && <SarvamCall config={config.voiceAgent} onActiveChange={setCallActive} />}
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
       {call && (liveCall || embed) && <div className="call-handoff">
         <p>Use web chat to register a complaint or check its status.</p>
         <div className="handoff-actions">
-          <button className="secondary" onClick={() => onWebTask(shortcuts[0])}><ClipboardList size={15} /> Register in web chat</button>
-          <button className="secondary" onClick={() => onWebTask(shortcuts[1])}><MapPin size={15} /> Track in web chat</button>
+          <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[0])}><ClipboardList size={15} /> Register in web chat</button>
+          <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[1])}><MapPin size={15} /> Track in web chat</button>
         </div>
       </div>}
       {call && !embed && !liveCall && !active && <button className="primary" onClick={() => {
@@ -275,6 +276,7 @@ export default function Pramaan() {
   const webChat = useRef(null);
   useEffect(() => {
     fetch('/api/config').then(response => response.ok ? response.json() : {}).then(setConfig).catch(() => {});
+    if (window.location.hash === '#track-complaint') setCommand(shortcuts[1]);
   }, []);
 
   function openChat() {
@@ -309,7 +311,7 @@ export default function Pramaan() {
             <h1 id="hero-title">A voice for <em>your neighborhood.</em></h1>
             <p className="hero-description">Report a civic issue or check a complaint you’ve already filed. Start a chat, try a call, or message Pramaan.</p>
           </div>
-          <div className="hero-chat mx-auto text-left" ref={webChat}>
+          <div className="hero-chat mx-auto text-left" id="track-complaint" ref={webChat}>
             <div className="chat-heading flex items-center justify-between">
               <div><Mark size={17} /><div className="chat-identity"><strong>Pramaan assistant</strong><span>Web chat</span></div></div>
               {config.chat && <button onClick={() => setMode('agent')}>Open live chat <ExternalLink size={14} /></button>}

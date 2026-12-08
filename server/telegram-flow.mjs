@@ -2,10 +2,9 @@ import { signals } from './triage.mjs';
 
 const copy = {
   en: {
-    welcome: 'I’m Pramaan, a civic complaint assistant for Kanpur Nagar. I can help you report an issue or check a complaint.',
-    language: 'Which language would you like to use?',
-    menu: 'Would you like to report a new issue or check a complaint?',
-    report: 'Report an issue',
+    welcome: 'Hello, I’m Pramaan, the civic complaint assistant for Kanpur Nagar.',
+    menu: 'Would you like to register a new complaint or get an update on an existing complaint?',
+    report: 'Register a complaint',
     track: 'Track a complaint',
     help: 'You can report drinking water, sanitation, electricity, roads, ration, or Anganwadi issues in Kanpur Nagar.',
     description: 'What happened? Describe the issue in your own words. Please leave out personal identifiers and account details.',
@@ -36,9 +35,8 @@ const copy = {
     emergencyLocation: 'When you are safe, you can share the locality if you still want to file a civic complaint.',
   },
   hi: {
-    welcome: 'नमस्ते, मैं प्रमाण हूँ। मैं कानपुर नगर की नागरिक शिकायत दर्ज करने या उसकी स्थिति देखने में मदद कर सकता हूँ।',
-    language: 'आप किस भाषा में बात करना चाहेंगे?',
-    menu: 'आप नई शिकायत दर्ज करना चाहते हैं या किसी शिकायत की स्थिति देखना चाहते हैं?',
+    welcome: 'नमस्ते, मैं प्रमाण हूँ, कानपुर नगर का शिकायत सहायक।',
+    menu: 'क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?',
     report: 'नई शिकायत',
     track: 'शिकायत की स्थिति',
     help: 'आप कानपुर नगर में पीने के पानी, सफ़ाई, बिजली, सड़क, राशन या आँगनवाड़ी की समस्या बता सकते हैं।',
@@ -88,6 +86,7 @@ export function containsPrivateDetails(text) {
   return privateDetails.test(text.replace(referencePattern, ''));
 }
 
+const startActions = [`${copy.hi.report} / ${copy.en.report}`, `${copy.hi.track} / ${copy.en.track}`];
 const commands = {
   '/start': 'start', '/report': 'report', '/track': 'track', '/help': 'help',
   '/cancel': 'cancel', '/submit': 'confirm', '/edit': 'edit',
@@ -98,6 +97,7 @@ const commands = {
   'शिकायत दर्ज करें': 'confirm', 'हाँ, दर्ज करें': 'confirm', 'हाँ': 'confirm',
   'edit complaint': 'edit', 'edit': 'edit', 'शिकायत सुधारें': 'edit', 'सुधारें': 'edit',
   'cancel': 'cancel', 'रद्द करें': 'cancel',
+  [startActions[0].toLowerCase()]: 'report', [startActions[1].toLowerCase()]: 'track',
 };
 
 function review(state, t) {
@@ -149,18 +149,21 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   }
   if (command === 'start' && !current.language) {
     return { state: current, reply: {
-      text: `${copy.hi.welcome}\n\n${copy.en.welcome}\n\n${copy.hi.language} ${copy.en.language}`,
-      choices: ['हिंदी', 'English'],
+      text: `${copy.hi.welcome}\n${copy.hi.menu}\n\n${copy.en.welcome}\n${copy.en.menu}`,
+      choices: [...startActions, 'हिंदी', 'English'],
     } };
   }
-  if (command === 'start' || command === 'help') {
+  if (command === 'start') {
+    return { state: current, reply: { text: `${t.welcome}\n\n${t.menu}`, choices: [t.report, t.track] } };
+  }
+  if (command === 'help') {
     const next = prompt(current, t);
     return { state: current, reply: { ...next, text: `${t.help}\n\n${next.text}` } };
   }
   if (outOfScope.test(message) || (normalized.startsWith('/') && !command)) return { state: current, reply: { text: t.scope } };
   const danger = signals(message).priority === 'emergency';
   if (!danger && !reference && (command === 'track' || current.lookup) && /\b\d{8}\b/.test(message)) {
-    return { state: current, reply: { text: t.voiceLookup } };
+    return { state: current, reply: { text: t.voiceLookup, webTracking: true } };
   }
   if (containsPrivateDetails(message)) {
     const text = danger ? `${t.emergency}\n\n${t.privacy}` : t.privacy;
@@ -202,7 +205,7 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     }
     const record = await prepareComplaint(current.description, current.locationText, { when: current.when, language });
     return { state: { language: current.language }, record, reply: {
-      text: `${t.saved}\n\n${statusLine(record, language)}`, choices: [t.track, t.report],
+      text: `${t.saved}\n\n${statusLine(record, language)}`, choices: [t.track, t.report], webTracking: true,
     } };
   }
   if (command === 'confirm' || acknowledgement.test(normalized)) return { state: current, reply: prompt(current, t) };

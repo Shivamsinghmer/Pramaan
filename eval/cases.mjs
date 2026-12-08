@@ -220,7 +220,8 @@ export const cases = [
     async run(fixture) {
       const telegram = fixture.telegram();
       const welcome = await telegram('/start');
-      assert.match(welcome.text, /English|language/);
+      assert.match(welcome.text, /^नमस्ते/);
+      assert.match(welcome.text, /register a new complaint or get an update on an existing complaint/);
       await telegram('English');
       await telegram('/report');
       await telegram('Garbage bags are blocking access to the public collection bins.');
