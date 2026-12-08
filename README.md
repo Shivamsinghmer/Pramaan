@@ -94,6 +94,14 @@ The existing **Pramaan Helpline** uses `POST /api/integrations/sarvam/review`, `
 
 On a hosted backend, leave `PRAMAAN_SARVAM_CALLBACK_PORT` unset to serve the callbacks on the site's HTTPS origin. Set it to a separate port for a dedicated loopback listener, and route only that listener through your HTTPS gateway. Verify the review tool with a synthetic complaint before saving a new Sarvam agent version.
 
+## Phone demo
+
+Share `/#try-call` to open the configured browser call screen. The caller must explicitly start the call and grant microphone access.
+
+The optional Vapi endpoint `POST /api/integrations/vapi/inbound` returns an immediate SIP transfer for an authenticated inbound assistant request. Leave it disabled until Sarvam approves the carrier IPs and the incoming number is assigned to Pramaan. Set `VAPI_PHONE_NUMBER_ID` to the Vapi number UUID, `VAPI_INBOUND_SECRET` to a dedicated random bearer secret of at least 32 characters, and `SARVAM_INBOUND_SIP_URI` to the approved destination in the form `sip:+<digits>@15.206.201.21:5060`. Check the destination against the current Sarvam connection before enabling. The handler rejects other hosts and ignores caller-supplied routing instructions.
+
+After checking Vapi credits, set the number's Server URL to the HTTPS endpoint with bearer authentication and clear its assistant and squad assignments. Keep a record of the previous route for rollback. Verify an authorized test call in both logs before advertising the number. A forwarding response alone does not prove that Sarvam answered.
+
 ## Connect a messaging app
 
 For [PramaanBBot](https://t.me/PramaanBBot), set `TELEGRAM_BOT_USERNAME=PramaanBBot` and store its BotFather token in `TELEGRAM_BOT_TOKEN` inside `.env`. Start the backend with `npm start`. Its default polling mode works from a local machine with outbound access to Telegram and requires one backend process per bot token. Open the bot, choose **Start**, and use `/report`, `/track`, or `/cancel` in a private chat. [Telegram long polling](https://core.telegram.org/bots/api#getupdates).

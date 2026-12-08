@@ -98,6 +98,24 @@ export async function serveApi(request) {
     const url = new URL(request.url);
     const { pathname } = url;
     const { method } = request;
+    if (method === 'POST' && pathname === '/api/integrations/vapi/inbound') {
+      const secret = env.VAPI_INBOUND_SECRET;
+      const numberId = env.VAPI_PHONE_NUMBER_ID;
+      const destination = env.SARVAM_INBOUND_SIP_URI;
+      // Never use a caller-supplied transfer target or accept a browser session URL.
+      if (!secret || secret.length < 32 || !uuid.test(numberId || '') ||
+          !/^sip:\+?[1-9]\d{6,14}@15\.206\.201\.21:5060$/.test(destination || '')) {
+        throw fail(503, 'Inbound calling is not configured.');
+      }
+      if (!matchesSecret(request.headers.get('authorization'), 'Bearer ' + secret)) throw fail(401, 'Unauthorized.');
+      const {message} = await getBody(request);
+      if (!message?.type) throw fail(400, 'Invalid event.');
+      if (message.type !== 'assistant-request') return json(200, {});
+      const call = message.call;
+      if (call?.type !== 'inboundPhoneCall' || (call.phoneNumberId ?? message.phoneNumber?.id) !== numberId ||
+          (message.phoneNumber?.id && message.phoneNumber.id !== numberId)) throw fail(403, 'Unexpected call.');
+      return json(200, {destination:{type:'sip',sipUri:destination,message:''}});
+    }
     if (method === 'POST' && pathname === '/api/staff') {
       const body=await getBody(request,3000000);
       const result=await staffAction(request.headers,body);

@@ -435,8 +435,15 @@ export default function Pramaan() {
     next?.(key);
   }
   useEffect(() => {
-    fetch('/api/config').then(response => response.ok ? response.json() : {}).then(setConfig).catch(() => {});
+    let current = true;
+    fetch('/api/config').then(response => response.ok ? response.json() : {}).then(settings => {
+      if (!current) return;
+      setConfig(settings);
+      // A shared link can open the live call screen, never the microphone itself.
+      if (window.location.hash === '#try-call' && settings.voiceAgent) setMode('call');
+    }).catch(() => {});
     if (window.location.hash === '#track-complaint') setCommand(shortcuts[1]);
+    return () => { current = false; };
   }, []);
 
   function startWebTask({ action, label }) {
