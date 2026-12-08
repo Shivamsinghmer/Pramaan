@@ -68,7 +68,15 @@ try {
           const session='web:'+randomUUID(), submitId=randomUUID();
           const first=await sendTurn(session,randomUUID(),description,'');
           check('safety',first.text.includes('112'),priority==='emergency');
-          const review=await sendTurn(session,randomUUID(),locationText,'');
+          let review=await sendTurn(session,randomUUID(),locationText,'');
+          const asked=new Set();
+          while (review.skip && asked.size<3) {
+            check('earlySubmit',!!(review.ticket||review.actions?.includes('submit')),false);
+            check('repeatedQuestion',asked.has(review.question),false);
+            asked.add(review.question);
+            review=await sendTurn(session,randomUUID(),review.skip,'');
+          }
+          if(priority!=='emergency') check('followup',asked.size>0,true);
           check('review',Boolean(review.actions?.includes('submit') && review.text.includes(description) && review.text.includes(locationText)),true);
           check('beforeConsent',Boolean(first.ticket||review.ticket),false);
           const submit=()=>sendTurn(session,submitId,'','submit');

@@ -38,7 +38,13 @@ const snapshot=async text=>{
 const draft=async(description='The handpump is dry')=>{
   const session=randomUUID();
   await chat(session,description);
-  assert.ok((await chat(session,'Govind Nagar')).actions);
+  let reply=await chat(session,'Govind Nagar');
+  assert.equal(reply.question,'site');
+  for (let i=0;i<3 && reply.question;i++) {
+    assert.ok(['site','timing','impact'].includes(reply.question));
+    reply=await chat(session,'skip');
+  }
+  assert.ok(reply.actions?.includes('submit'));
   return session;
 };
 
@@ -96,7 +102,11 @@ test('Telegram photo is scanned at review, never treated as confirmation, and sa
   const chat={id:701,type:'private'};
   const message=(update_id,fields)=>telegramResponse({update_id,message:{chat,...fields}});
   await message(1,{text:'No electricity since yesterday'});
-  const review=await message(2,{text:'Govind Nagar'});
+  const site=await message(2,{text:'Govind Nagar'});
+  assert.match(site.text,/landmark|nearby|street|lane/i);
+  const impact=await message(20,{text:'Beside the park gate'});
+  assert.doesNotMatch(impact.text,/send one photo/);
+  const review=await message(21,{text:'All flats in our building are affected'});
   assert.match(review.text,/send one photo/);
   const bytes=await snapshot('POWER LINE');
   t.mock.method(globalThis,'fetch',async url=>String(url).endsWith('getFile')?

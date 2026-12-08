@@ -39,15 +39,22 @@ test('Telegram and web chat share complaint records, including imported records'
   assert.match(welcome.text, /^नमस्ते.*\n.*नई शिकायत.*शिकायत की स्थिति/);
   assert.doesNotMatch(welcome.text, /What happened|voice note/);
   assert.deepEqual(welcome.reply_markup.keyboard.map(([button]) => button.text), [
-    'नई शिकायत / Register a complaint', 'शिकायत की स्थिति / Track a complaint', 'हिंदी', 'English',
+    'नई शिकायत / Register a complaint', 'शिकायत की स्थिति / Track a complaint', 'हिंदी', 'English', 'اردو',
   ]);
   assert.match((await telegramResponse(message(2, 'English'))).text, /register a new complaint/);
   assert.match((await telegramResponse(message(3, '/report'))).text, /What happened/);
   assert.match((await telegramResponse(message(4, 'Garbage has accumulated on our street.'))).text, /Where did this happen/);
-  assert.match((await telegramResponse(message(5, 'Govind Nagar'))).text, /When did this happen/);
-  assert.match((await telegramResponse(message(6, 'A few days ago'))).text, /Submit complaint/);
-  assert.doesNotMatch((await telegramResponse(message(7, 'okay'))).text, /PRM-[A-F\d]{16}/);
-  const [reply, retry] = await Promise.all([telegramResponse(message(8, 'Submit complaint')), telegramResponse(message(8, 'Submit complaint'))]);
+  const site = await telegramResponse(message(5, 'Govind Nagar'));
+  assert.match(site.text, /landmark|nearby|street|lane/i);
+  assert.doesNotMatch(site.text, /Submit complaint/);
+  assert.match((await telegramResponse(message(6, 'Beside the park gate'))).text, /When did this happen|how long|when did/i);
+  const impact = await telegramResponse(message(7, 'A few days ago'));
+  assert.match(impact.text, /waste|garbage|street|access|blocked|health|affect|collection|drain|rubbish|people/i);
+  assert.doesNotMatch(impact.text, /Submit complaint/);
+  const review = await telegramResponse(message(8, 'Children cannot get through the gate.'));
+  for (const fact of ['Submit complaint', 'Beside the park gate', 'A few days ago', 'Children cannot get through the gate']) assert.ok(review.text.includes(fact), fact);
+  assert.doesNotMatch((await telegramResponse(message(9, 'okay'))).text, /PRM-[A-F\d]{16}/);
+  const [reply, retry] = await Promise.all([telegramResponse(message(10, 'Submit complaint')), telegramResponse(message(10, 'Submit complaint'))]);
   assert.deepEqual(reply, retry);
   const id = reply.text.match(/PRM-[A-F\d]{16}/)?.[0];
   assert.ok(id);
@@ -58,6 +65,11 @@ test('Telegram and web chat share complaint records, including imported records'
   assert.equal(ticket.desk, 'Municipal sanitation');
   assert.equal(ticket.description, undefined);
   assert.equal(ticket.when, undefined);
+  assert.equal(ticket.details, undefined);
+  const {rows:[stored]} = await store.query('SELECT data FROM pramaan_complaints WHERE id=$1',[id]);
+  assert.equal(stored.data.details.site, 'Beside the park gate');
+  assert.equal(stored.data.when, 'A few days ago');
+  assert.match(JSON.stringify(stored.data.details), /Children cannot get through the gate/);
   assert.equal((await complaintUpdate(legacyId)).id, legacyId);
   assert.equal((await store.query('SELECT count(*)::int AS total FROM pramaan_complaints')).rows[0].total, 2);
 });
@@ -75,7 +87,11 @@ test('Telegram protects drafts, switches language, and keeps status lookup read-
   assert.match(track.text, /काम जारी है/);
   assert.match(track.text, /कहाँ हुआ/);
   assert.doesNotMatch(track.text, /Municipal sanitation/);
-  const review = await telegramResponse(message(7, 'गोविंद नगर'));
+  const site = await telegramResponse(message(7, 'गोविंद नगर'));
+  assert.match(site.text, /निशान|पास|गली|स्थान/);
+  const impact = await telegramResponse(message(70, 'पता नहीं'));
+  assert.doesNotMatch(impact.text, /कब हुआ|शिकायत दर्ज करें/);
+  const review = await telegramResponse(message(71, 'पता नहीं'));
   assert.match(review.text, /तीन दिनों से/);
   assert.match(review.text, /क्या ये बातें सही हैं/);
   assert.match((await telegramResponse(message(8, 'शिकायत सुधारें'))).text, /क्या हुआ/);
@@ -105,7 +121,7 @@ test('Hindi voice notes use the same draft and a spoken confirmation cannot subm
   const voice = (update_id, duration = 5) => ({
     update_id, message: { chat, voice: { file_id: 'voice-id', duration, file_size: 400 } },
   });
-  const transcripts = ['तीन दिनों से कूड़ा नहीं उठा है।', 'गोविंद नगर।', 'हाँ।'];
+  const transcripts = ['तीन दिनों से कूड़ा नहीं उठा है।', 'गोविंद नगर।', 'स्कूल के पास।', 'गली में आवाजाही रुक गई है।', 'हाँ।'];
   let sttCalls = 0;
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     const { hostname, pathname } = new URL(url);
@@ -133,12 +149,17 @@ test('Hindi voice notes use the same draft and a spoken confirmation cannot subm
   assert.deepEqual(first, duplicate);
   assert.deepEqual(await telegramResponse(voice(1)), first);
   assert.equal(sttCalls, 1);
-  assert.match((await telegramResponse(voice(2))).text, /क्या ये बातें सही हैं/);
-  assert.match((await telegramResponse(voice(3))).text, /बटन दबाएँ/);
+  assert.match((await telegramResponse(voice(2))).text, /निशान|पास|गली|स्थान/);
+  assert.doesNotMatch((await telegramResponse(voice(3))).text, /कब हुआ|शिकायत दर्ज करें/);
+  const review = await telegramResponse(voice(4));
+  assert.match(review.text, /क्या ये बातें सही हैं/);
+  assert.match(review.text, /स्कूल के पास/);
+  assert.match(review.text, /गली में आवाजाही/);
+  assert.match((await telegramResponse(voice(5))).text, /बटन दबाएँ/);
   const count = await store.query('SELECT count(*)::int AS total FROM pramaan_complaints');
   assert.equal(count.rows[0].total, 2);
-  assert.match((await telegramResponse(voice(4, 31))).text, /30 seconds/);
-  assert.equal(sttCalls, 3);
+  assert.match((await telegramResponse(voice(6, 31))).text, /30 seconds/);
+  assert.equal(sttCalls, 5);
 });
 
 test('English audio works and a transcription error preserves the active draft', async t => {
@@ -159,7 +180,10 @@ test('English audio works and a transcription error preserves the active draft',
   assert.match((await telegramResponse(audio(1))).text, /Where did this happen/);
   failTranscription = true;
   assert.match((await telegramResponse(audio(2))).text, /Please type your reply/);
-  const review = await telegramResponse({ update_id: 3, message: { chat, text: 'Govind Nagar' } });
+  const textTurn = (update_id, text) => telegramResponse({ update_id, message: { chat, text } });
+  assert.match((await textTurn(3, 'Govind Nagar')).text, /landmark|nearby|street|lane/i);
+  assert.doesNotMatch((await textTurn(4, 'Not sure')).text, /When did this happen|Submit complaint/);
+  const review = await textTurn(5, 'Not sure');
   assert.match(review.text, /no water supply since yesterday/);
   assert.match(review.text, /Submit complaint/);
 });
@@ -185,4 +209,84 @@ test('polling verifies bot identity, delivers the reply, then acknowledges its u
   assert.equal(calls[3].body.chat_id, 42);
   assert.match(calls[3].body.text, /PRM-DEMO/);
   assert.equal(calls[4].body.offset, 26);
+});
+
+test('web and Telegram ask for a site, timing and relevant impact without prematurely accepting consent', async () => {
+  for (const channel of ['web', 'telegram']) {
+    const questions = new Set();
+    for (const [index, description] of ['The handpump is broken', 'The power keeps cutting out due to low voltage', 'The road has a pothole'].entries()) {
+      const session = channel + ':' + (8800 + index);
+      let seq = 0;
+      const turn = (text, action) => sendTurn(session, String(++seq), text, action);
+      const state = async () => (await store.query('SELECT data FROM pramaan_sessions WHERE id=$1', [session])).rows[0]?.data;
+      await turn(description);
+      await turn('Govind Nagar');
+      assert.equal((await state()).step, 'site');
+      const early = channel === 'web' ? await turn('', 'submit') : await turn('/submit');
+      assert.equal(early.ticket, undefined);
+      assert.equal((await state()).step, 'site');
+      const warning = await turn('Beside the park gate. My phone is 0000000000');
+      assert.doesNotMatch(warning.text, /0000000000/);
+      assert.equal((await state()).step, 'site');
+      await turn('Beside the park gate');
+      assert.equal((await state()).step, 'timing');
+      const impact = await turn('Since Tuesday');
+      assert.equal((await state()).step, 'impact');
+      questions.add(impact.text);
+      const review = await turn('Not sure');
+      assert.equal((await state()).step, 'review');
+      assert.match(review.text, /Beside the park gate/);
+      assert.match(review.text, /Since Tuesday/);
+      assert.doesNotMatch(review.text, /0000000000|Not sure/);
+      assert.equal(review.ticket, undefined);
+      await turn('cancel');
+    }
+    assert.equal(questions.size, 3, 'each service should have a different follow-up');
+  }
+});
+
+test('known landmarks and timing are not requested again', async () => {
+  for (const session of ['web:8950', 'telegram:8950']) {
+    await sendTurn(session, '1', 'The handpump beside the school gate has been broken since yesterday.');
+    await sendTurn(session, '2', 'Govind Nagar');
+    const { rows: [draft] } = await store.query('SELECT data FROM pramaan_sessions WHERE id=$1', [session]);
+    assert.equal(draft.data.step, 'impact');
+    const review = await sendTurn(session, '3', 'Twenty families have to buy water.');
+    assert.match(review.text, /Twenty families/);
+    assert.match(review.text, /beside the school gate/);
+    assert.equal(review.ticket, undefined);
+  }
+});
+
+test('a new hazard during an ordinary report triggers safety advice and survives confirmation', async () => {
+  for (const session of ['web:9050', 'telegram:9050']) {
+    await sendTurn(session, '1', 'An electricity pole is damaged.');
+    await sendTurn(session, '2', 'Govind Nagar');
+    const alert = await sendTurn(session, '3', 'There is now a live wire on the pavement near the school.');
+    assert.match(alert.text, /112/);
+    assert.equal(alert.ticket, undefined);
+    const { rows: [draft] } = await store.query('SELECT data FROM pramaan_sessions WHERE id=$1', [session]);
+    assert.equal(draft.data.step, 'review');
+    assert.match(JSON.stringify(draft.data), /live wire/);
+    const result = await sendTurn(session, '4', 'submit');
+    const id = result.ticket?.id || result.text.match(/PRM-[A-F0-9]{16}/)?.[0];
+    assert.ok(id, 'a saved receipt requires an explicit confirmation');
+    const { rows: [record] } = await store.query('SELECT data FROM pramaan_complaints WHERE id=$1', [id]);
+    assert.equal(record.data.priority, 'emergency');
+    assert.match(JSON.stringify(record.data), /live wire/);
+    assert.match(record.data.description, /electricity pole/);
+  }
+});
+
+test('the city alone is too broad, and a new landmark can supply the missing timing', async () => {
+  for (const session of ['web:9080', 'telegram:9080']) {
+    const step = async () => (await store.query('SELECT data FROM pramaan_sessions WHERE id=$1', [session])).rows[0].data.step;
+    await sendTurn(session, '1', 'The water tap is dry.');
+    await sendTurn(session, '2', 'Kanpur Nagar');
+    assert.equal(await step(), 'location');
+    await sendTurn(session, '3', 'Govind Nagar');
+    assert.equal(await step(), 'site');
+    await sendTurn(session, '4', 'Beside the library. It has been dry since yesterday.');
+    assert.equal(await step(), 'impact');
+  }
 });

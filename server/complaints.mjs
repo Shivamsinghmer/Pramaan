@@ -1,3 +1,5 @@
+import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
+import { refusesFiling, unsafeInstruction } from './intake.mjs';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { signals, triage } from './triage.mjs';
 import { store } from './store.mjs';
@@ -21,7 +23,7 @@ const prompts = {
 };
 
 async function prepareComplaint(description, locationText, { when, language, placeId, details } = {}) {
-  const result = await triage({ description, locationText, language, placeId, roadOwner: details?.roadOwner });
+  const result = await triage({ description, locationText, language, placeId, context:[locationText,when,...Object.values(details||{})].filter(Boolean).join('\n'), roadOwner: details?.roadOwner });
   const record = {
     id: 'PRM-' + randomBytes(8).toString('hex').toUpperCase(),
     category: result.categoryLabel,
@@ -184,9 +186,14 @@ async function nextTurn(db, state, raw, action, voicePin) {
     state,
     reply: { text: danger ? `${prompts.emergency}\n\n${prompts.privacy}` : prompts.privacy },
   };
-  if (danger) return state.description
-    ? { state, reply: { text: prompts.emergency } }
-    : { state: { step: 'location', description: message }, reply: { text: `${prompts.emergency}\n\nWhen you’re safe, tell me the locality if you still want to file a complaint.` } };
+  if (danger && state.description) {
+    const next=advance({...state,emergency:true,impact:[state.impact,message].filter(Boolean).join('\n')});
+    const reply=webPrompt(next);
+    return {state:next,reply:{...reply,text:prompts.emergency+'\n\n'+reply.text}};
+  }
+  if (danger) return { state: { step: 'location', description: message, language:languageOf(message), emergency:true }, reply: { text: `${prompts.emergency}\n\nWhen you’re safe, tell me the locality if you still want to file a complaint.` } };
+  if (refusesFiling(message)) return {state:{},reply:{text:'Draft cancelled. मसौदा रद्द हुआ।'}};
+  if (unsafeInstruction(message)) return {state,reply:{text:prompts.help}};
   const reference = message.match(referencePattern)?.[0].toUpperCase();
   if (reference) {
     const ticket = await complaintUpdate(reference, db);
@@ -215,27 +222,29 @@ async function nextTurn(db, state, raw, action, voicePin) {
     return { state, reply: { text: prompts.track } };
   }
   if (state.step === 'review') {
+    if (/^(?:edit|सुधारें|ترمیم)$/iu.test(message)) return {state:{step:'description'},reply:{text:prompts.report}};
     if (/^(yes|submit|confirm|haan|हाँ)[.!]?$/i.test(message) || action === 'submit') {
-      const record = await prepareComplaint(state.description, state.locationText);
+      const record = await prepareComplaint(state.description, state.locationText, filingDetails(state));
       return { state: {}, record, reply: { text: 'Your complaint was saved in Pramaan. Keep this reference and return on this device for follow-ups.', ticket: publicRecord(record), followups:true } };
     }
     return { state, reply: { text: 'Type “submit” to save this report or “cancel” to discard it.', actions: ['submit', 'cancel'] } };
   }
-  if (state.step === 'location' && message.length > 200) {
-    return { state, reply: { text: 'Enter a locality or village name in 200 characters or fewer.' } };
+  if (state.description && message.length > (state.step==='timing'?160:state.step==='impact'?300:200)) {
+    return {state,reply:{text:'Please shorten your answer. '+question(state)}};
   }
-  if (state.step === 'location') return {
-    state: { ...state, step: 'review', locationText: message },
-    reply: { text: `Report: ${state.description}\nLocality: ${message}\n\nSubmit this complaint?`, actions: ['submit', 'cancel'] },
-  };
   if (/\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i.test(message)) {
     return { state: { ...stopWebLookup(state), lookup: true }, reply: { text: prompts.track } };
   }
   if (/^(?:hi|hey|hello|namaste|नमस्ते)[!. ]*$/i.test(message)) return { state, reply: { text: prompts.help } };
-  return {
-    state: { step: 'location', description: message },
-    reply: { text: 'Where did this happen? Enter the locality or village in Kanpur Nagar, such as Govind Nagar.' },
-  };
+  const next=interview(state,message);
+  return {state:next,reply:webPrompt(next)};
+}
+
+function webPrompt(next) {
+  const review=next.language==='hi'?'क्या ये बातें सही हैं?':next.language==='ur'?'کیا یہ معلومات درست ہیں؟':'Submit this complaint?';
+  return next.step==='review'
+    ? {text:summary(next)+'\n\n'+review,actions:['submit','cancel']}
+    : {text:question(next),question:next.step,...(optional(next.step)&&{skip:skipLabel(next)})};
 }
 
 export async function savedTurn(session, requestId, db = store) {
@@ -276,6 +285,7 @@ export async function sendTurn(session, requestId, message, action, input) {
     } else turn = telegram
       ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
       : await nextTurn(tx, state, message, action, input?.voicePin);
+    if (telegram && state.speechLanguage && !turn.state.speechLanguage) turn.state.speechLanguage=state.speechLanguage;
     if (state.photo && !attaching && !turn.state.photo) {
       const {rows:[file]}=await tx.query('DELETE FROM pramaan_draft_photos WHERE session=$1 RETURNING photo,expires',[session]);
       if (turn.record) {

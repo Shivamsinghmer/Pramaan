@@ -1,6 +1,7 @@
 import { signals } from './triage.mjs';
 import { dateLabel } from './followups.mjs';
-import { refusesFiling, unsafeInstruction, statedLocality, needsLandmark, hasTiming } from './intake.mjs';
+import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
+import { refusesFiling, unsafeInstruction } from './intake.mjs';
 
 const copy = {
   en: {
@@ -82,17 +83,19 @@ const hindiStatuses = {
   'Needs review': 'समीक्षा बाकी है',
   'Priority review': 'प्राथमिकता से समीक्षा',
 };
+copy.ur = {...copy.en, welcome:'السلام علیکم، میں پرمان ہوں۔',menu:'نئی شکایت درج کرنا چاہتے ہیں یا پہلے سے درج شکایت کی صورت حال جاننا چاہتے ہیں؟', report:'نئی شکایت',track:'شکایت کی صورت حال',description:'کیا ہوا؟ ذاتی معلومات نہ بھیجیں۔',privacy:'فون نمبر اور شناختی معلومات ہٹا کر دوبارہ بھیجیں۔', location:'یہ کہاں ہوا؟ محلہ یا گاؤں بتائیں۔', review:'کیا یہ درست ہے؟ شکایت درج کریں، ترمیم کریں یا منسوخ کریں۔', confirm:'شکایت درج کریں',edit:'ترمیم کریں',cancel:'منسوخ کریں',saved:'آپ کی شکایت درج ہو گئی۔ یہ نمبر محفوظ رکھیں۔',voiceConfirm:'تصدیق کے لیے شکایت درج کریں کا بٹن دبائیں۔',emergency:'خطرے سے دور رہیں اور محفوظ ہونے پر 112 پر کال کریں۔',emergencyLocation:'محفوظ ہونے پر محلہ یا گاؤں بتائیں۔'};
 const referencePattern = /\bPRM-(?:[A-F0-9]{16}|DEMO)\b/i;
 const statusRequest = /\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i;
 const privateDetails = /(?<!\d)(?:\d[ -]?){9,15}\d(?!\d)|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\botp\b|\bpin\b|\baadhaar\b|\bpassword\b|आधार|ओटीपी|पासवर्ड)\s*(?:number\s*)?(?:is\s+|है\s*|[=:]\s*)[\w\p{L}]+/iu;
 const acknowledgement = /^(?:ok|okay|yes|no|thanks|thank you|जी|हाँ|हां|नहीं|ठीक है|धन्यवाद)$/iu;
 
 export function containsPrivateDetails(text) {
-  return privateDetails.test(text.replace(referencePattern, ''));
+  return privateDetails.test(text.replace(referencePattern, '').replace(/[०-९۰-۹٠-٩]/gu,d=>String(d.charCodeAt(0)-(d>='०'?0x966:d>='۰'?0x6f0:0x660))));
 }
 
 const startActions = [`${copy.hi.report} / ${copy.en.report}`, `${copy.hi.track} / ${copy.en.track}`];
 const commands = {
+  'نئی شکایت':'report','شکایت کی صورت حال':'track','شکایت درج کریں':'confirm','ترمیم کریں':'edit','منسوخ کریں':'cancel',
   '/start': 'start', '/report': 'report', '/track': 'track', '/help': 'help',
   '/cancel': 'cancel', '/submit': 'confirm', '/edit': 'edit',
   'hello': 'start', 'hi': 'start', 'namaste': 'start', 'नमस्ते': 'start',
@@ -106,16 +109,12 @@ const commands = {
 };
 
 function review(state, t) {
-  if (privateDetails.test(state.description) || privateDetails.test(state.locationText) || privateDetails.test(state.when)) {
+  if (containsPrivateDetails(summary(state))) {
     return { text: t.privacy, choices: [t.edit, t.cancel] };
   }
-  const details = [
-    `${t.reportLabel}\n${state.description}`,
-    `${t.locationLabel}\n${state.locationText}`,
-  ];
-  if (state.when) details.push(`${t.timingLabel}\n${state.when}`);
-  if (state.site) details.push((t===copy.hi?'पास का स्थान':'Landmark')+'\n'+state.site);
-  details.push(state.photo
+  const details = [summary(state)];
+  if(t===copy.ur) details.push(state.photo?'تصویر منسلک ہے۔ ہٹانے کے لیے /removephoto بھیجیں۔':'چاہیں تو ایک تصویر بھیجیں، زیادہ سے زیادہ 2 MB۔');
+  else details.push(state.photo
     ? (t===copy.hi?'जाँची हुई फ़ोटो जुड़ी है। हटाने के लिए /removephoto भेजें।':'Scanned photo attached. Send /removephoto to remove it.')
     : (t===copy.hi?'चाहें तो अब एक फ़ोटो भेजें (2 MB तक)। चेहरे या निजी जानकारी न दिखाएँ।':'Optional: send one photo now (up to 2 MB). Avoid faces and private details.'));
   return { text: `${details.join('\n\n')}\n\n${t.review}`, choices: [t.confirm, t.edit, t.cancel] };
@@ -124,9 +123,7 @@ function review(state, t) {
 function prompt(state, t) {
   if (state.lookup || state.step === 'reference') return { text: t.lookup, choices: [t.cancel] };
   if (state.step === 'review') return review(state, t);
-  if (state.step==='site') return {text:t===copy.hi?'क्या इस जल स्रोत के पास कोई सार्वजनिक निशान है? नहीं पता तो “पता नहीं” चुनें।':'Is there a public landmark near this water source? Choose Not sure to skip.',choices:[t.skipTiming,t.cancel]};
-  if (state.step === 'timing') return { text: t.timing, choices: [t.skipTiming, t.cancel] };
-  if (state.step === 'location') return { text: t.location, choices: [t.cancel] };
+  if (optional(state.step) || state.step==='location') return {question:state.step,text:question(state),choices:optional(state.step)?[skipLabel(state),t.cancel]:[t.cancel]};
   if (state.step === 'description') return { text: t.description, choices: [t.cancel] };
   return { text: t.menu, choices: [t.report, t.track] };
 }
@@ -140,17 +137,17 @@ function statusLine(ticket, language) {
   return `${ticket.id}\n${copy[language].statusLabel} · ${status}${estimate}${review}${hint}`;
 }
 
-export const photoReview = state => review(state,copy[state.language==='hi'?'hi':'en']);
+export const photoReview = state => review(state,copy[state.language]||copy.en);
 
 export async function nextTelegramTurn(state, raw, { findComplaint, prepareComplaint }, { voice = false, detectedLanguage } = {}) {
   const message = raw.normalize('NFKC').trim();
   const normalized = message.toLowerCase().replace(/[.!?।]+$/, '');
-  const languageChoice = /^(?:हिंदी|हिन्दी)(?: में)?$|^hindi(?:,? please)?$/.test(normalized) ? 'hi'
+  const languageChoice = /^(?:urdu|اردو|उर्दू)$/iu.test(normalized)?'ur':/^(?:हिंदी|हिन्दी)(?: में)?$|^hindi(?:,? please)?$/.test(normalized) ? 'hi'
     : /^(?:अंग्रेज़ी|अंग्रेजी)(?: में)?$|^english(?:,? please)?$/.test(normalized) ? 'en' : null;
-  const language = languageChoice || state.language || detectedLanguage || (/[\u0900-\u097F]/.test(message)?'hi':'en');
+  const language = languageChoice || state.language || detectedLanguage || languageOf(message);
   const t = copy[language];
   const current = { ...state };
-  if (!current.language && (detectedLanguage || language==='hi' && !message.includes(' / '))) current.language = language;
+  if (!current.language && (detectedLanguage || language!=='en' && !message.includes(' / '))) current.language = language;
   const commandKey = normalized.startsWith('/') ? normalized.split(/[@\s]/, 1)[0] : normalized;
   const command = Object.hasOwn(commands, commandKey) ? commands[commandKey]
     : statusRequest.test(normalized) || /(?:पुरानी|पहले|दर्ज).*शिकायत.*(?:अपडेट|जाननी|जानना)|शिकायत.*अपडेट|^status$/iu.test(message) ? 'track'
@@ -159,6 +156,7 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
 
   if (languageChoice) {
     current.language = language;
+    current.speechLanguage = language;
     return { state: current, reply: prompt(current, t) };
   }
   if (command === 'cancel' || refusesFiling(message)) {
@@ -167,7 +165,7 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   if (command === 'start' && !current.language) {
     return { state: current, reply: {
       text: `${copy.hi.welcome}\n${copy.hi.menu}\n\n${copy.en.welcome}\n${copy.en.menu}`,
-      choices: [...startActions, 'हिंदी', 'English'],
+      choices: [...startActions, 'हिंदी', 'English', 'اردو'],
     } };
   }
   if (command === 'start') {
@@ -209,7 +207,11 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     return { state: current, reply: prompt(current, t) };
   }
   if (danger) {
-    if (current.description) return { state: current, reply: { text: t.emergency, choices: [t.cancel] } };
+    if (current.description) {
+      const next=advance({...current,impact:[current.impact,message].filter(Boolean).join('\n'),emergency:true});
+      const reply=prompt(next,t);
+      return {state:next,reply:{...reply,text:t.emergency+'\n\n'+reply.text}};
+    }
     const next = { language: current.language, step: 'location', description: message, emergency: true };
     return { state: next, reply: { text: `${t.emergency}\n\n${t.emergencyLocation}`, choices: [t.cancel] } };
   }
@@ -217,38 +219,26 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   if (current.step === 'review') {
     if (command !== 'confirm') return { state: current, reply: review(current, t) };
     if (voice) return { state: current, reply: { text: t.voiceConfirm, choices: [t.confirm, t.edit, t.cancel] } };
-    if (privateDetails.test(current.description) || privateDetails.test(current.locationText) || privateDetails.test(current.when)) {
+    if (containsPrivateDetails(summary(current))) {
       return { state: { language: current.language, step: 'description' }, reply: { text: t.privacy, choices: [t.cancel] } };
     }
-    const record = await prepareComplaint(current.description, current.locationText, { when: current.when, language,details:current.site?{site:current.site}:undefined });
+    const record = await prepareComplaint(current.description, current.locationText, filingDetails(current));
     return { state: { language: current.language }, record, reply: {
       text: `${t.saved}\n\n${statusLine(record, language)}`, choices: [t.track, t.report], webTracking: true,
     } };
   }
-  if (command === 'confirm' || acknowledgement.test(normalized)) return { state: current, reply: prompt(current, t) };
+  if (command === 'confirm' || (!optional(current.step) && acknowledgement.test(normalized))) return { state: current, reply: prompt(current, t) };
   if (current.description && current.description.normalize('NFKC').replace(/[.!?।]+$/,'').toLowerCase()===normalized)
     return {state:current,reply:prompt(current,t)};
-  if (current.step==='site') {
-    if (message.length>200) return {state:current,reply:{text:t.locationLimit}};
-    const site=/not sure|unknown|skip|पता नहीं|निशान नहीं/iu.test(message)?'':message;
-    const next={...current,site,step:hasTiming(current.description)?'review':'timing'};
-    return {state:next,reply:prompt(next,t)};
+  if (current.description && message.length>(current.step==='timing'?160:current.step==='impact'?300:200))
+    return {state:current,reply:{...prompt(current,t),text:current.step==='timing'?t.timingLimit:current.step==='impact'?t.description:t.locationLimit}};
+  const next=interview(current,message);
+  const reply=prompt(next,t);
+  if(voice && !current.description && next.step!=='review'){
+    const heard=language==='hi'?'मैंने यह सुना':language==='ur'?'میں نے یہ سنا':'I heard';
+    const correct=language==='hi'?'गलत सुना तो /edit भेजकर दोबारा बताइए।':language==='ur'?'غلط ہے تو /edit بھیج کر دوبارہ بتائیں۔':'If that’s wrong, send /edit and describe it again.';
+    reply.text=heard+' — “'+message+'”\n'+correct+'\n\n'+reply.text;
+    reply.choices=[...reply.choices.slice(0,-1),t.edit,t.cancel];
   }
-  if (current.step === 'timing') {
-    if (message.length > 160) return { state: current, reply: { text: t.timingLimit, choices: [t.skipTiming, t.cancel] } };
-    const when = /^(?:not sure|unknown|skip|पता नहीं)$/iu.test(normalized) ? '' : message;
-    const next = { ...current, step: 'review', when };
-    return { state: next, reply: review(next, t) };
-  }
-  if (current.step === 'location') {
-    if (message.length > 200) return { state: current, reply: { text: t.locationLimit, choices: [t.cancel] } };
-    const skipTiming = current.emergency || hasTiming(current.description);
-    const next = { ...current, step: !current.emergency && needsLandmark(current.description,message)?'site':skipTiming ? 'review' : 'timing', locationText: message.replace(/[.!?।]+$/,'') };
-    return { state: next, reply: prompt(next, t) };
-  }
-
-  const locationText=statedLocality(message);
-  const step=!locationText?'location':needsLandmark(message,locationText)?'site':hasTiming(message)?'review':'timing';
-  const next = { language: current.language, step, description: message, ...(locationText && {locationText}) };
-  return { state: next, reply: prompt(next, t) };
+  return {state:next,reply};
 }

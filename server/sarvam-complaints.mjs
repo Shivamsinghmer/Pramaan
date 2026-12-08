@@ -3,7 +3,8 @@ import { registerVoiceComplaint, voiceComplaintPin, voiceComplaintUpdate, voiceD
 import { getPlace, searchPlaces } from './kanpur.mjs';
 import { containsPrivateDetails } from './telegram-flow.mjs';
 import { signals, triage } from './triage.mjs';
-import { hasTiming, needsLandmark, refusesFiling, unsafeInstruction } from './intake.mjs';
+import { advance, question } from './interview.mjs';
+import { refusesFiling, unsafeInstruction } from './intake.mjs';
 
 const intake = z.object({
   description: z.string().trim().min(1).max(1500),
@@ -22,7 +23,7 @@ const lookup = z.object({
   language: z.string().optional(),
 });
 
-const generalFields = ['site', 'when', 'prior'];
+const generalFields = ['site', 'when', 'prior','impact'];
 const categoryFields = {
   ration: ['fps', 'dealer', 'rationPeriod', 'rationGoods', 'shopReply'],
   water: ['waterSource', 'waterImpact'],
@@ -54,18 +55,17 @@ function parseDetails(text) {
 async function review(input, details) {
   const result = await triage({ ...input, roadOwner: details.roadOwner });
   const options = result.place || !input.locationText ? [] : searchPlaces(input.locationText, 5);
-  const missing = [
-    ...(!input.locationText && !result.place ? ['public locality'] : []),
-    ...(needsLandmark(input.description,input.locationText) && !details.site ? ['optional public landmark'] : []),
-    ...(!hasTiming(input.description) && !details.when ? ['approximate timing'] : []),
-  ];
+  const next=advance({...input,language:'en',emergency:result.priority==='emergency',
+    locationText:input.locationText||result.place?.label,site:details.site||details.roadStretch||details.officeSite,
+    when:details.when,impact:details.impact||details.waterImpact||details.sanitationImpact||details.roadImpact||details.powerScope||details.centreService||details.rationGoods});
+  const missing=next.step==='review'?[]:[question(next)];
   const guidance = [
     result.place ? `Verified locality: ${result.place.label} (placeId ${result.place.id}).`
       : options.length ? `Confirm the locality with the caller. Options: ${options.map(({ label, tehsil, id }) =>
         `${label}${tehsil ? ` (${tehsil})` : ''} [${id}]`).join(', ')}.`
         : 'Ask for a Kanpur Nagar locality or public landmark if the caller has not given a clear location.',
     `Service: ${result.categoryLabel}.`,
-    missing.length ? `Ask one question about ${missing[0]} only if still unknown. Accept a skipped optional detail and never repeat a question.` : 'Review the known facts with the caller.',
+    missing.length ? `In the caller’s language ask only this if still unknown. ${missing[0]} Save the answer as ${next.step==="timing"?"when":next.step} and review again. Accept a skipped optional detail and never repeat a question.` : 'Review the known facts with the caller.',
     result.priority === 'emergency' ? 'If there is immediate danger, advise the caller to contact 112 when safe.' : '',
     'Ask for explicit filing consent after reading back the facts. Wait for the filing tool result and read both tracking number and PIN before ending.',
   ].filter(Boolean).join(' ');

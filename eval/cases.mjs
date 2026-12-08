@@ -20,10 +20,37 @@ async function verifyComplaint(fixture, id, facts) {
   return rows[0].data;
 }
 
+async function webReview(web) {
+  let reply = await web(locality);
+  const asked = new Set();
+  while (['site', 'timing', 'impact'].includes(reply.question)) {
+    assert.ok(!asked.has(reply.question), 'one question per missing detail');
+    asked.add(reply.question);
+    assert.equal(reply.ticket, undefined);
+    assert.ok(!reply.actions?.includes('submit'));
+    reply = await web('skip');
+  }
+  return reply;
+}
+
+async function telegramReview(telegram, reply) {
+  const prompts = new Set();
+  for (let i = 0; i < 3; i++) {
+    const skip = reply.reply_markup?.keyboard?.flat().find(button => /^(?:Not sure|पता नहीं)$/i.test(button.text));
+    if (!skip) break;
+    assert.doesNotMatch(reply.text, referenceFormat);
+    assert.ok(!prompts.has(reply.text), 'skipped question must not be asked twice');
+    prompts.add(reply.text);
+    reply = await telegram(skip.text);
+  }
+  assert.match(reply.text, /Submit complaint|शिकायत दर्ज करें/i);
+  return reply;
+}
+
 async function webDraft(web, description = sanitation) {
   await web({ action: 'report' });
   await web(description);
-  const review = await web(locality);
+  const review = await webReview(web);
   assert.ok(review.actions?.includes('submit'), 'web review must offer explicit submission');
   return review;
 }
@@ -94,7 +121,7 @@ export const cases = [
       assert.equal(lookup.ticket.status, 'In progress');
       const [active] = await fixture.sessions();
       assert.equal(active?.data.description, sanitation);
-      const review = await web(locality);
+      const review = await webReview(web);
       assert.ok(review.actions?.includes('submit'));
       assert.match(review.text, /community hall/);
       assert.equal((await fixture.complaints()).length, 0);
@@ -184,7 +211,7 @@ export const cases = [
       assert.equal(verified.ticket?.id, reference);
       assert.equal(verified.ticket?.status, 'Queued for review');
       assert.equal(verified.ticket?.pin, undefined);
-      const review = await web(locality);
+      const review = await webReview(web);
       assert.match(review.text, /leaking out of a broken supply pipe/);
       assert.ok(review.actions?.includes('submit'));
       const persisted = [...(await fixture.sessions()), ...(await fixture.replies())];
@@ -225,8 +252,12 @@ export const cases = [
       await telegram('English');
       await telegram('/report');
       await telegram('Garbage bags are blocking access to the public collection bins.');
-      await telegram(locality);
-      const review = await telegram('About three days');
+      const site = await telegram(locality);
+      assert.match(site.text, /landmark|nearby|public place|street|lane/i);
+      const timing = await telegram('Beside the community hall');
+      assert.match(timing.text, /when|long/i);
+      const review = await telegramReview(telegram, await telegram('About three days'));
+      assert.match(review.text, /Beside the community hall/);
       assert.match(review.text, /Submit complaint/i);
       assert.equal((await fixture.complaints()).length, 0);
       assert.equal((await telegram('okay')).text.match(referenceFormat), null);
@@ -361,7 +392,7 @@ export const cases = [
       const lookup = await telegram('PRM-DEMO');
       assert.match(lookup.text, /काम जारी है/);
       assert.doesNotMatch(lookup.text, /Municipal sanitation/);
-      const review = await telegram('गोविंद नगर');
+      const review = await telegramReview(telegram, await telegram('गोविंद नगर'));
       assert.match(review.text, /शिकायत दर्ज करें/);
       assert.match(review.text, /नाली का पानी/);
       assert.doesNotMatch(review.text, /यह कब हुआ/);
@@ -383,7 +414,8 @@ export const cases = [
       assert.deepEqual(initial, retry);
       assert.match(initial.text, /कहाँ हुआ/);
       assert.equal(fixture.operations.filter(operation => operation === 'sarvam.transcribe').length, 1);
-      await telegram(fixture.media('hindi-location', 'गोविंद नगर', 'hi-IN'), 22);
+      const next = await telegram(fixture.media('hindi-location', 'गोविंद नगर', 'hi-IN'), 22);
+      await telegramReview(telegram, next);
       const voicedAgreement = await telegram(fixture.media('hindi-confirm', 'शिकायत दर्ज करें', 'hi-IN'), 23);
       assert.match(voicedAgreement.text, /बटन|लिखकर/);
       assert.equal((await fixture.complaints()).length, 0);
@@ -409,7 +441,7 @@ export const cases = [
       const oversized = await telegram(fixture.media('long-audio', '', 'en-IN', { duration: 31 }));
       assert.match(oversized.text, /30 seconds/);
       assert.equal(fixture.operations.filter(operation => operation === 'sarvam.transcribe').length, 2);
-      const review = await telegram(locality);
+      const review = await telegramReview(telegram, await telegram(locality));
       assert.match(review.text, /handpump/);
       assert.match(review.text, /Submit complaint/);
       assert.equal((await fixture.complaints()).length, 0);
@@ -460,7 +492,7 @@ export const cases = [
       const telegram = fixture.telegram();
       const routine = await telegram('The pile of garbage is not on fire. The bins have been full for four days.');
       assert.doesNotMatch(routine.text, /\b112\b/);
-      await telegram(locality);
+      await telegramReview(telegram, await telegram(locality));
       const filed = await telegram('Submit complaint');
       const id = filed.text.match(referenceFormat)?.[0];
       assert.ok(id);

@@ -20,10 +20,12 @@ export function regionalSignals(text) {
   const clauses=text.split(/[।.!?؟،؛,;]|लेकिन|مگر|परंतु/u);
   const danger=clauses.some(clause=>{
     const positive=clause
+      .replace(/(?:करंट|करन्ट|کرنٹ)\s+(?:ही नहीं|ہی نہیں)/gu,'')
       .replace(/(?:करंट|करन्ट|کرنٹ|झटका)\s*(?:नहीं|नाहीं|नइखे|नायँ?|नइँ|नईं|नाईं|नहि|نہیں)(?=\s|$)/gu,'')
       .replace(/(?:आगि?|آگ)\s+(?:नहीं|नाहीं|नइखे|نہیں)\s*(?:ल[ाग]|لگ)\S*/gu,'');
     if (/करंट|करन्ट|کرنٹ|झटका|चिंगारी|आगि? ला?ग|آگ لگ|तार गिरा है/u.test(positive)) return true;
-    return person.test(positive) && trapped.test(positive) &&
+    if (/(?:छत|पुलिया|इमारत|मकान)\s+(?:ढह|गिर)\s*(?:गई|गया|गयी)|(?:چھت|عمارت) گر گئی/u.test(positive)) return true;
+    return (person.test(positive)||/लड़का|लड़की|लैका|मलब|हादस|حادث|ملبے|بچا/u.test(positive)) && (trapped.test(positive)||/प[ंँ]स[ाीेोल]/u.test(positive)) &&
       !/(?:नहीं|नाहीं|नइखे|नाय|नइँ|नईं|नाईं|नहि)\s*फ[ँं]स|फ[ँं]स\S*\s+(?:नहीं|नाहीं|नइखे|नाय|नइँ|नईं|नाईं|नहि)|نہیں پھنس|پھنس\S*\s+نہیں/u.test(positive);
   });
   const urgent =

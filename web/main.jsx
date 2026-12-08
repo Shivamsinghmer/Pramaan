@@ -182,7 +182,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       if (canSpeak && window.speechSynthesis) {
         window.speechSynthesis.cancel();
         const voice = new SpeechSynthesisUtterance(data.text + (data.ticket ? ' Your reference is shown in the transcript.' : ''));
-        voice.lang = 'en-IN';
+        voice.lang = /\p{Script=Devanagari}/u.test(data.text)?'hi-IN':/\p{Script=Arabic}/u.test(data.text)?'ur-IN':'en-IN';
         window.speechSynthesis.speak(voice);
       }
     } catch {
@@ -193,10 +193,10 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
     }
   }
 
-  function send(action = '', label = '') {
+  function send(action = '', label = '', answer = '') {
     if (uncertain && action!=='cancel') return;
     if (action==='cancel') setUncertain(false);
-    const message = action ? '' : draft.trim();
+    const message = action ? '' : answer || draft.trim();
     if ((!message && !action) || activeRequest.current || failed) return;
     const sendingPin = requestsPin && !action;
     if (sendingPin && !/^\d{8}$/.test(message)) return;
@@ -263,6 +263,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
           <div className="bubble">
             <div>{item.text}</div>
             {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
+            {item.skip && index === messages.length - 1 && <div className="ticket-actions"><button disabled={pending || Boolean(failed)} onClick={() => send('', '', item.skip)}>{item.skip}</button></div>}
             {item.actions && index === messages.length - 1 && <>
               {channel==='web' && <div className="report-photo">
                 <input type="file" hidden ref={picker} aria-label="Complaint photo" accept="image/jpeg,image/png,image/webp"
@@ -277,6 +278,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
               </div>}
               <div className="ticket-actions">
                 <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
+                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('', 'Edit complaint', 'edit')}>Edit complaint</button>
                 <button disabled={pending || scanning || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
               </div>
             </>}
@@ -380,7 +382,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
           <ul>
             <li>Open Pramaan and tap <strong>Start</strong>.</li>
             <li>Use <code>/report</code> to file a complaint or <code>/track</code> to look up a reference.</li>
-            {config.telegramVoiceNotes && <li>Hold the microphone button to record a Hindi or English voice note of up to 30 seconds. Review and confirm a report before submitting it.</li>}
+            {config.telegramVoiceNotes && <li>Choose हिंदी, English or اردو before recording a voice note of up to 30 seconds. Check what Pramaan heard and use /edit to correct it.</li>}
           </ul>
         </div>}
         {config.telegram && <a className="primary" href={config.telegram} target="_blank" rel="noreferrer">Open Telegram <ExternalLink size={16} /></a>}
@@ -426,6 +428,7 @@ export default function Pramaan() {
           <a href="#services" onClick={()=>setMenu(false)}>Services</a>
           <a href="#how-it-works" onClick={()=>setMenu(false)}>How it works</a>
           <a href="#faq" onClick={()=>setMenu(false)}>FAQs</a>
+          <a href="/evals">Evals</a>
           <a href="/staff" className="staff-link"><UserLock size={17}/> Officer login</a>
         </nav>
         <ThemeToggle/>
@@ -474,7 +477,7 @@ export default function Pramaan() {
     <footer className="site-footer"><div className="content">
       <div><Brand/><p>Civic assistant prototype for Kanpur Nagar</p></div>
       <nav aria-label="Footer"><a href="#top">Report an issue</a><a href="#how-it-works">How it works</a><a href="#faq">FAQs</a>
-        <a href="#heritage">Heritage</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
+        <a href="#heritage">Heritage</a><a href="/evals">Evals</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
     </div></footer>
     {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
   </div>;

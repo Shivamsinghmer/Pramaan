@@ -98,12 +98,23 @@ test('funding and tasks require notes, prevent early closure and protect residen
   assert.equal(ticket.status,'Queued for review');
   assert.doesNotMatch(JSON.stringify(ticket),/4000|Proceed|Replace broken/);
 });
+async function finishWebDraft(turn) {
+  let reply=await turn('Govind Nagar');
+  const answers={site:'Near the park gate',timing:'Three days',impact:'A few households are affected'};
+  const asked=new Set();
+  while (Object.hasOwn(answers,reply.question)) {
+    assert.ok(!asked.has(reply.question));
+    asked.add(reply.question);
+    reply=await turn(answers[reply.question]);
+  }
+  assert.ok(reply.actions?.includes('submit'));
+}
 async function newWeb() {
   const session=randomUUID();
   const turn=(message,action)=>sendTurn('web:'+session,randomUUID(),message,action);
   await turn('','report');
   await turn('The only tap has been dry for weeks');
-  await turn('Govind Nagar');
+  await finishWebDraft(turn);
   const {ticket}=await turn('','submit');
   assert.equal(Date.parse(ticket.dueAt)-Date.parse(ticket.createdAt),5*day);
   return {session,complaint:ticket.id,due:Date.parse(ticket.dueAt)};
@@ -173,7 +184,7 @@ test('overdue work prompts the resident and unanswered notifications stop at fiv
 test('Telegram follow-ups retry failures, enforce private binding and stop after five sends',async()=>{
   const session='telegram:10203';
   const turn=text=>sendTurn(session,randomUUID(),text);
-  for (const text of ['English','/report','Tap does not work','Govind Nagar','Three days','Submit complaint']) await turn(text);
+  for (const text of ['English','/report','Tap does not work','Govind Nagar','Near the park gate','Three days','A few households','Submit complaint']) await turn(text);
   const {rows:[row]}=await store.query("SELECT data FROM pramaan_complaints WHERE data->>'contact'=$1",[session]);
   const due=Date.parse(row.data.dueAt);
   const run=(send,now)=>runFollowups(send,now,10,row.data.id);
@@ -191,7 +202,7 @@ test('Telegram follow-ups retry failures, enforce private binding and stop after
 });
 test('Telegram completion rejects another chat and accepts the intended resident exactly once',async()=>{
   const session='telegram:40201';
-  for(const text of ['English','/report','The drinking water tap is broken','Govind Nagar','Three days','Submit complaint'])
+  for(const text of ['English','/report','The drinking water tap is broken','Govind Nagar','Near the park gate','Three days','A few households','Submit complaint'])
     await sendTurn(session,randomUUID(),text);
   const {rows:[row]}=await store.query("SELECT data FROM pramaan_complaints WHERE data->>'contact'=$1",[session]);
   const complaint=row.data.id;
@@ -222,7 +233,7 @@ test('repeated lookups cannot promote a case, only an authorized request and hea
   const {requestPriority}=await import('../server/complaints.mjs');
   const session=randomUUID();
   const turn=(msg,action)=>sendTurn('web:'+session,randomUUID(),msg,action);
-  await turn('','report');await turn('Tap leaks slowly');await turn('Govind Nagar');
+  await turn('','report');await turn('Tap leaks slowly');await finishWebDraft(turn);
   const {ticket}=await turn('','submit');
   for(let i=0;i<5;i++) assert.equal((await complaintUpdate(ticket.id)).urgency,'routine');
   const reason='Whole locality is now without drinking water';

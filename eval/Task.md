@@ -2,6 +2,22 @@
 
 ## Uttar Pradesh multilingual registration matrix
 
+The interview asks for missing public location, landmark, timing and service impact one at a time. Optional prompts accept an explicit skip. Known details need no repetition. A safety warning takes precedence over optional questions. Confirmation is always separate from description and location.
+
+## Voice and Telegram runs
+
+Generate synthetic audio following the setup in `eval/audio-generate.mjs`. The same Hindi engine reads all six Devanagari varieties. Urdu uses the Urdu engine. These recordings do not represent native pronunciation. Run `node eval/voice-agent.mjs` for offline call preflight. No paid call should be inferred from preflight or callback results.
+
+Only with an approved budget, run `node --env-file=.env eval/transcribe.mjs <INR-cap>` and repeat with `--guided`. The ledger in work/audio/stt.jsonl reserves rounded clip seconds for each request including retries. Verify current pricing before use. The guided setting pins Hindi or Urdu and supplies shared civic vocabulary. Keep the ledger between runs.
+
+Use `npm run eval:audio -- <mode>` with automatic, guided, corrected or callbacks. The first three replay the recorded Sarvam response and exact audio hash through the Telegram handler in a disposable database. File transport and delivery are simulated. Only the description uses speech. Follow-up answers and explicit confirmation are scripted text. The callback mode sends the original written description to local review, filing and verification handlers. It never dials the agent.
+
+Voice-note pass criteria include emergency guidance, stored transcript, locality, category, priority, privacy flag and destination. A passing route can still contain a transcription error. Report normalized exact text separately. The corrected suite simulates a resident replacing every nonmatching transcript with the original text. A successful recovery is not an ASR pass. Failed runs write their results and exit nonzero.
+
+## Public snapshot
+
+Run `node eval/up.mjs --output work/up-interview.json`, `node eval/run.mjs --json > work/audio/workflows.json` and `node --test --test-reporter=tap tests/*.test.mjs > work/audio/tests.tap` alongside the four audio runs. Use `npm run eval:snapshot` to rebuild the public Evals page data. Publish only synthetic runs. Never substitute real resident transcripts or production logs.
+
 Run `npm run eval:up -- --output results.json` for all 700 cases. Filter with `--language Awadhi` or `--topic sole-handpump-dry`. The optional `--quick` flag skips filing and cannot establish a registration pass.
 
 Three fixture files cover 100 scenarios, with parallel Hindi, Awadhi, Bhojpuri, Braj, Bundeli, Kannauji and Urdu utterances. Each synthetic utterance has independent category, urgency and sensitivity labels. Seven input varieties are covered, without a claim of native-speaker validation or exhaustive dialect coverage. Seventy-two topics target the six configured categories. Twenty-eight other public-service topics must remain unclassified for human review. Neither a location match nor a successful filing proves that the service operates statewide.

@@ -1,3 +1,4 @@
+import { store } from './store.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requestPriority, savedTurn, sendTurn } from './complaints.mjs';
 import { telegramFeedback, runFollowups } from './followups.mjs';
@@ -70,13 +71,14 @@ async function voiceTurn(media, session, id) {
     const signal = AbortSignal.timeout(25_000);
     const file = await downloadMedia(media.file_id, signal);
     if (!file) return { text: voiceLimit };
-    transcript = await transcribeSpeech(file.bytes, file.filename, signal);
+    const {rows:[draft]} = await store.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+    transcript = await transcribeSpeech(file.bytes, file.filename, signal, draft?.data.speechLanguage);
   } catch (error) {
     if ([400, 413, 415, 422].includes(error.status)) return { text: voiceUnclear };
     if (error.status) console.warn(`Telegram speech transcription failed (HTTP ${error.status}).`);
     return { text: voiceUnavailable };
   }
-  if (!transcript.text) return { text: voiceUnclear };
+  if (!transcript.text || !/\p{L}/u.test(transcript.text)) return { text: voiceUnclear };
   if (transcript.text.length > 1500) return { text: voiceLimit };
   return sendTurn(session, id, transcript.text, undefined, { voice: true, detectedLanguage: transcript.language });
 }
@@ -134,7 +136,7 @@ export async function telegramResponse(update) {
   if (speechToTextConfigured && /^\/help(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
     return telegramMessage(chat.id, {
       ...reply,
-      text: `${reply.text}\n\nYou can send a Hindi or English voice note up to 30 seconds. Sarvam transcribes it.\nआप 30 सेकंड तक का हिंदी या अंग्रेज़ी ऑडियो भेज सकते हैं। Sarvam उसे टेक्स्ट में बदलता है।`,
+      text: `${reply.text}\n\nYou can send a Hindi or English voice note up to 30 seconds. Sarvam transcribes it. Choose हिंदी, English or اردو before recording for better recognition. Send /edit if the transcript is wrong.\nआप 30 सेकंड तक का हिंदी या अंग्रेज़ी ऑडियो भेज सकते हैं। Sarvam उसे टेक्स्ट में बदलता है।`,
     });
   }
   return telegramMessage(chat.id, reply);

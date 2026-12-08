@@ -147,6 +147,7 @@ function Dashboard({ data, send, busy }) {
           <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
           <p className="complaint-text">{item.description || 'No description available.'}</p>
           {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
+          {item.impact && <p>Resident impact · {item.impact}</p>}
           {item.site && <p>Landmark · {item.site}</p>}
           {item.when && <p>Reported timing · {item.when}</p>}
           <small>{item.desk} · {item.status} · {stamp(item.createdAt)}</small>

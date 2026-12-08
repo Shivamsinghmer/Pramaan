@@ -8,14 +8,14 @@ import { childCentre, drainage, irrigation, matchText, regionalSignals } from '.
 
 const terms = {
   ration: [/ration|fair.price|pds|grain|dealer|कोटेदार|कोटे से|राशन|अनाज|گندم|راشن/giu],
-  water: [/hand.?pump|drink(?:ing)? water|water supply|tap|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल|पानी|पानि|پانی/giu],
-  power: [/electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
+  water: [/\bpaani\b|\bnal\b|hand.?pump|drink(?:ing)? water|water supply|tap|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल|पानी|पानि|پانی/giu],
+  power: [/\bbijli\b|electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
   roads: [/pothole|road|bridge|street surface|सड़?क|गड्ढ|पुलिया|पुल(?=\s|$)|सड़क|फुटपाथ|سڑک|پل(?=\s|$)/giu],
   anganwadi: [/anganwadi|anganbadi|child centre|आं?गनवा[ड़ड]|आँगनवा[ड़ड]|आंगनब[ाड़ड]+|آنگن/giu],
-  sanitation: [/sewage|drain|garbage|waste|नाली|सीवर|कचरा|कू[ड़ड]|शौचालय|मैला|गंदगी|सफाई|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
+  sanitation: [/sewage|drain|garbage|waste|नाली|सीवर|कचर[ौेा]|कू[ड़ड]|शौचालय|मैला|गंदगी|सफाई|\b(?:naali|kachra|kooda|safai)\b|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
 };
 
-function localClassification(value) {
+export function localClassification(value) {
   const text=matchText(value);
   if (childCentre.test(text)) return 'anganwadi';
   if (irrigation.test(text) && !/पेयजल|पीने|बिजली|फीडर|بجلی|پینے|electric|drinking water/iu.test(text)) return null;
@@ -36,7 +36,7 @@ export function signals(value) {
   const deadline = regional.deadline || /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
   return {
     priority: danger ? 'emergency' : urgent ? 'urgent' : deadline ? 'time-sensitive' : 'routine',
-    sensitive: /bribe|kickback|rishwat|रिश्वत|घूस|رشوت|under the table|पैसे (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text),
+    sensitive: /bribe|kickback|rishwat|रिश्वत|रिश्मत|घूस|رشوت|رشمت|\bghoos\b|under the table|पैसे (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text),
   };
 }
 
@@ -50,7 +50,7 @@ const modelSchema = z.object({
 const rank = { routine: 0, 'time-sensitive': 1, urgent: 2, emergency: 3 };
 const extractLocal = RunnableLambda.from(input => {
   const text = input.description.trim();
-  return { category:localClassification(text), ...signals(text), location:input.locationText || '',
+  return { category:localClassification(text), ...signals([text,input.context].filter(Boolean).join("\n")), location:input.locationText || '',
     summary:text.slice(0,180) || 'Photo report', analysisMode:'local' };
 });
 function remoteModel() {

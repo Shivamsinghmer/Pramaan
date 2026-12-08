@@ -62,6 +62,7 @@ async function dashboard(tx, user) {
       attempts:data.follow?.count ?? data.attempts, linked:Boolean(data.contact || data.owner),
       location: restricted ? location : locationText || location,
       description: restricted ? 'Restricted allegation. Contact the district head for review.' : description,
+      impact: restricted ? undefined : data.details?.impact,
       site: restricted ? undefined : data.details?.site,
       when: restricted ? undefined : when };
   }));
