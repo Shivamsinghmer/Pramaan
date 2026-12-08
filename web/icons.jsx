@@ -1,4 +1,6 @@
 import { HugeiconsIcon } from '@hugeicons/react';
+import PauseData from '@hugeicons/core-free-icons/PauseIcon';
+import PlayData from '@hugeicons/core-free-icons/PlayIcon';
 import ArrowRightData from '@hugeicons/core-free-icons/ArrowRight02Icon';
 import ArrowUpData from '@hugeicons/core-free-icons/ArrowUp02Icon';
 import ArrowUpRightData from '@hugeicons/core-free-icons/ArrowUpRight01Icon';
@@ -44,6 +46,8 @@ function glyph(icon) {
   };
 }
 
+export const Pause = glyph(PauseData);
+export const Play = glyph(PlayData);
 export const ArrowRight = glyph(ArrowRightData);
 export const ArrowUp = glyph(ArrowUpData);
 export const ArrowUpRight = glyph(ArrowUpRightData);

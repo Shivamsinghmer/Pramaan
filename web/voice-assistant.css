@@ -34,7 +34,7 @@
 @keyframes va-enter {from {opacity:0;transform:translateY(var(--text-swap-translate-y));filter:blur(var(--text-swap-blur))}}
 @keyframes va-exit {to {opacity:0;transform:translateY(calc(-1 * var(--text-swap-translate-y)));filter:blur(var(--text-swap-blur))}}
 .va-card .va-mic {width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:rgb(255 255 255/.4);box-shadow:0 1px 3px #0001,inset 0 0 0 1px #0001,inset 0 -1px #0001;color:var(--stage-fg);transition:transform var(--press-dur) var(--ease-smooth-out)}
-.va-card .va-mic[aria-pressed=true] {color:var(--stage-on-accent);background:var(--stage-accent)}
+.va-card .va-mic[data-live=true] {color:var(--stage-on-accent);background:var(--stage-accent)}
 .va-card .va-mic:active:not(:disabled) {transform:scale(var(--press-scale))}
 .va-mic:focus-visible {outline:2px solid var(--stage-accent);outline-offset:3px}
 @media(hover:hover) and (pointer:fine){.va-mic:hover {background-image:linear-gradient(#00000005,#00000005)}}
@@ -44,10 +44,10 @@
 .va-wave i:nth-child(3) {height:18px;--shift:-.6}
 .va-wave i:nth-child(4) {height:12px;--shift:-.15}
 .va-wave i:nth-child(5) {--shift:-.45}
-.va-mic[aria-pressed=true] i {animation:va-wave var(--wave-dur) ease-in-out calc(var(--wave-dur) * var(--shift)) infinite}
+.va-mic[data-live=true] i {animation:va-wave var(--wave-dur) ease-in-out calc(var(--wave-dur) * var(--shift)) infinite}
 @keyframes va-wave {50% {transform:scaleY(var(--wave-min))}}
 @media(prefers-reduced-motion:reduce) {
-  .va-bubble-row,.va-mic[aria-pressed=true] i,.va-caption span {animation:none!important}
+  .va-bubble-row,.va-mic[data-live=true] i,.va-caption span {animation:none!important}
   .va-card .va-mic,.va-transcript span span {transition:none!important;filter:none!important}
   .va-card .va-mic:active:not(:disabled) {transform:none}
 }

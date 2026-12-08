@@ -81,7 +81,7 @@ export default function VoiceAssistantCard() {
         </div>
         <div className="va-bottom">
           <span className="va-caption"><SwapText value={captions[phase]} reduced={paused}/></span>
-          <button type="button" className="va-mic" onClick={toggle}
+          <button type="button" className="va-mic" data-live={live} onClick={toggle}
             aria-label={live ? 'Finish voice demo' : 'Play voice demo'}>
             <span className="va-wave" aria-hidden="true"><i/><i/><i/><i/><i/></span>
           </button>

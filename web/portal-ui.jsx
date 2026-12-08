@@ -1,9 +1,9 @@
 'use client';
 import { useMotionPaused } from './use-motion-paused';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import VoiceAssistantCard from './voice-assistant';
 import { Button, Disclosure, DisclosureGroup, DisclosurePanel, Heading } from 'react-aria-components';
-import { ArrowRight, Check, ChevronDown, WaterPump, MapPin, Phone, RotateCcw, Search, Send, Telegram, DocumentCheck, FileSearch, ChatQuestion } from './icons';
+import { IconSwap, Pause, Play, ArrowRight, Check, ChevronDown, WaterPump, MapPin, Phone, RotateCcw, Search, Send, Telegram, DocumentCheck, FileSearch, ChatQuestion } from './icons';
 
 export function Mark({size=38}) {
   return <span className="mark" style={{width:size,height:size}} aria-hidden="true"><img src="/icon.svg" width={size} height={size} alt="" /></span>;
@@ -89,25 +89,85 @@ function FollowUpScene() {
   </div>;
 }
 
+const stepDuration = 5000;
+
 export function HowItWorks({onTrack,onCall,onMessage}) {
   const [step, setStep] = useState(0);
+  const section = useRef(null);
+  const preview = useRef(null);
+  const previousBounds = useRef(null);
+  const [inView, setInView] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const motionPaused = useMotionPaused();
+  const rotating = inView && !motionPaused && !paused;
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => setInView(entries.at(-1).intersectionRatio >= .3), {threshold:.3});
+    observer.observe(section.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const select = useCallback(next => {
+    if (next === step) return;
+    previousBounds.current = preview.current.firstElementChild.getBoundingClientRect();
+    setStep(next);
+  }, [step]);
+
+  useEffect(() => {
+    if (!rotating) return;
+    // The timer is independent of animation frame rate. Never change the
+    // destination of the action someone is about to activate.
+    const timer = setTimeout(() => {
+      if (section.current.querySelector('.walk-action:is(:hover,:focus)')) setPaused(true);
+      else select((step + 1) % steps.length);
+    }, stepDuration);
+    return () => clearTimeout(timer);
+  }, [rotating, select, step]);
+
+  // Morph only the preview, so a canvas or voice animation elsewhere cannot delay a step.
+  useLayoutEffect(() => {
+    const from = previousBounds.current;
+    previousBounds.current = null;
+    if (!from || motionPaused) return;
+    const card = preview.current.firstElementChild;
+    const to = card.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const dx = from.x + from.width / 2 - to.x - to.width / 2;
+    const dy = from.y + from.height / 2 - to.y - to.height / 2;
+    const animation = card.animate([
+      {transform:`translate(${dx}px,${dy}px) scale(${from.width/to.width},${from.height/to.height})`, filter:'blur(2px)', opacity:.55},
+      {transform:'none',filter:'blur(0)',opacity:1},
+    ], {duration:400, easing:'cubic-bezier(.22,1,.36,1)'});
+    return () => animation.cancel();
+  }, [step, motionPaused]);
+
   const [action,label,Icon] = [[onCall,'Start a voice call',Phone],[onTrack,'Check my complaint',Search],[onMessage,'Open Telegram guide',Send]][step];
-  return <section id="how-it-works" className="how content" aria-labelledby="how-title">
+  return <section ref={section} style={{'--step-duration':stepDuration+"ms"}} id="how-it-works" className="how content" aria-labelledby="how-title">
     <div className="walkthrough">
       <h2 id="how-title">From report to repair</h2>
       <div className="walk-steps" role="group" aria-label="Sample complaint stages">
-        {steps.map(([StepIcon,title,body],i)=><button key={title} aria-controls="case-example" aria-pressed={step===i} onClick={()=>setStep(i)}>
-          <span className="step-symbol"><StepIcon size={21}/></span><span><strong>{title}</strong>{step===i && <span className="step-description">{body}</span>}</span>
+        {steps.map(([StepIcon,title,body],i)=><button key={title} aria-controls="case-example" aria-pressed={step===i} onClick={()=>select(i)}>
+          <span className="step-symbol"><StepIcon size={21}/></span><span><strong>{title}</strong><span className="step-detail" aria-hidden={step!==i}><span><span className="step-description">{body}</span></span></span></span>
           <ArrowRight size={17}/>
+          {step===i && rotating && <span aria-hidden="true" className="step-progress"/>}
         </button>)}
       </div>
-      <button className="primary walk-action" onClick={action}><Icon size={16}/>{label}</button>
+      <div className="walk-actions">
+        <button className="primary walk-action" onClick={action}>
+          <Icon size={16}/>{label}
+        </button>
+        {!motionPaused && <button className="walk-play" onClick={()=>setPaused(p=>!p)}
+          aria-label={paused?'Resume walkthrough':'Pause walkthrough'} aria-controls="case-example">
+          <IconSwap active={paused} first={Pause} second={Play} size={16}/>
+        </button>}
+      </div>
     </div>
-    <div className="case-stage" id="case-example" data-step={step} role="region" aria-label={steps[step][1]+' example'}>
-      <div className="stage-art" key={step}>
+    <div className="case-stage" id="case-example" data-step={step}
+      onFocusCapture={()=>setPaused(true)} onClickCapture={()=>setPaused(true)} role="region" aria-label={steps[step][1]+' example'}>
+      <div className="stage-art" ref={preview}>
         {step===0 ? <VoiceAssistantCard/> : step===1 ? <RepairScene/> : <FollowUpScene/>}
       </div>
-      <span className="stage-caption">{['Sample voice report · Microphone off','Example timeline · Dates are illustrative','Sample follow-up · Replies stay on this page'][step]}</span>
+      <span key={steps[step][1]} className="stage-caption">{['Sample voice report · Microphone off','Example timeline · Dates are illustrative','Sample follow-up · Replies stay on this page'][step]}</span>
     </div>
   </section>;
 }
