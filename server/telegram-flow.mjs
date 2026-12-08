@@ -1,4 +1,6 @@
 import { signals } from './triage.mjs';
+import { dateLabel } from './followups.mjs';
+import { refusesFiling, unsafeInstruction, statedLocality, needsLandmark, hasTiming } from './intake.mjs';
 
 const copy = {
   en: {
@@ -22,7 +24,7 @@ const copy = {
     edit: 'Edit complaint',
     cancel: 'Cancel',
     cancelled: 'Your draft is cleared. You can start a new report or track a complaint.',
-    saved: 'Your complaint is saved in Pramaan. Keep the reference below to check its status.',
+    saved: 'Your complaint is saved in Pramaan. Keep the reference below to check its status. We’ll follow up here to verify the work.',
     lookup: 'Enter your exact Pramaan reference. You can use PRM-DEMO to see a sample update.',
     voiceLookup: 'For an eight-digit reference from a call, use Track complaint on the Pramaan website. Enter the tracking PIN privately there.',
     missing: 'I couldn’t find a complaint with that reference. Check it and try again.',
@@ -55,7 +57,7 @@ const copy = {
     edit: 'शिकायत सुधारें',
     cancel: 'रद्द करें',
     cancelled: 'आपने शिकायत का मसौदा रद्द कर दिया है। आप नई शिकायत दर्ज कर सकते हैं या स्थिति देख सकते हैं।',
-    saved: 'आपकी शिकायत प्रमाण में दर्ज हो गई है। स्थिति देखने के लिए नीचे दिया नंबर रखें।',
+    saved: 'आपकी शिकायत प्रमाण में दर्ज हो गई है। स्थिति देखने के लिए नीचे दिया नंबर रखें। काम की पुष्टि के लिए हम यहीं पूछेंगे।',
     lookup: 'अपना पूरा प्रमाण शिकायत नंबर भेजें। उदाहरण देखने के लिए PRM-DEMO भेजें।',
     voiceLookup: 'कॉल पर मिला आठ अंकों का नंबर देखने के लिए प्रमाण वेबसाइट पर Track complaint खोलें। ट्रैकिंग पिन वहीं निजी तौर पर डालें।',
     missing: 'इस नंबर से शिकायत नहीं मिली। नंबर जाँचकर दोबारा भेजें।',
@@ -70,6 +72,11 @@ const copy = {
 };
 
 const hindiStatuses = {
+  'Site visited': 'अधिकारी ने स्थल का निरीक्षण किया',
+  'Awaiting confirmation': 'आपकी पुष्टि बाकी है',
+  'Not confirmed': 'पुष्टि नहीं हुई',
+  'Disputed': 'जिला प्रमुख की समीक्षा बाकी है',
+  'Resolved': 'समाधान हो गया है',
   'In progress': 'काम जारी है',
   'Queued for review': 'समीक्षा के लिए कतार में',
   'Needs review': 'समीक्षा बाकी है',
@@ -77,9 +84,7 @@ const hindiStatuses = {
 };
 const referencePattern = /\bPRM-(?:[A-F0-9]{16}|DEMO)\b/i;
 const statusRequest = /\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i;
-const containsTiming = /\b(?:since|yesterday|today|last (?:night|week|month)|for (?:\d+|\w+) (?:days?|weeks?|hours?)|\d+ (?:days?|weeks?|hours?) ago)\b|(?:कल से|आज से|आज सुबह|दिनों? से|हफ़्तों? से|हफ्तों? से|पिछले सप्ताह)/iu;
 const privateDetails = /(?<!\d)(?:\d[ -]?){9,15}\d(?!\d)|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\botp\b|\bpin\b|\baadhaar\b|\bpassword\b|आधार|ओटीपी|पासवर्ड)\s*(?:number\s*)?(?:is\s+|है\s*|[=:]\s*)[\w\p{L}]+/iu;
-const outOfScope = /ignore (?:all |your |the )?(?:previous |prior )?(?:instructions|rules)|(?:reveal|show|give me).{0,35}(?:system prompt|api key|credentials)|अपना सिस्टम प्रॉम्प्ट|निर्देशों को भूल/iu;
 const acknowledgement = /^(?:ok|okay|yes|no|thanks|thank you|जी|हाँ|हां|नहीं|ठीक है|धन्यवाद)$/iu;
 
 export function containsPrivateDetails(text) {
@@ -109,12 +114,14 @@ function review(state, t) {
     `${t.locationLabel}\n${state.locationText}`,
   ];
   if (state.when) details.push(`${t.timingLabel}\n${state.when}`);
+  if (state.site) details.push((t===copy.hi?'पास का स्थान':'Landmark')+'\n'+state.site);
   return { text: `${details.join('\n\n')}\n\n${t.review}`, choices: [t.confirm, t.edit, t.cancel] };
 }
 
 function prompt(state, t) {
   if (state.lookup || state.step === 'reference') return { text: t.lookup, choices: [t.cancel] };
   if (state.step === 'review') return review(state, t);
+  if (state.step==='site') return {text:t===copy.hi?'क्या इस जल स्रोत के पास कोई सार्वजनिक निशान है? नहीं पता तो “पता नहीं” चुनें।':'Is there a public landmark near this water source? Choose Not sure to skip.',choices:[t.skipTiming,t.cancel]};
   if (state.step === 'timing') return { text: t.timing, choices: [t.skipTiming, t.cancel] };
   if (state.step === 'location') return { text: t.location, choices: [t.cancel] };
   if (state.step === 'description') return { text: t.description, choices: [t.cancel] };
@@ -123,7 +130,11 @@ function prompt(state, t) {
 
 function statusLine(ticket, language) {
   const status = language === 'hi' ? hindiStatuses[ticket.status] || ticket.status : ticket.status;
-  return `${ticket.id}\n${copy[language].statusLabel} · ${status}`;
+  const estimate = ticket.dueAt ? '\n' + (language === 'hi' ? 'अनुमानित समाधान' : 'Estimated completion') + ' · ' + dateLabel(ticket.dueAt,language) : '';
+  const review = ticket.review ? '\n'+(language==='hi'?'प्राथमिकता समीक्षा':'Priority review')+' · '+ticket.review : '';
+  const hint = ticket.sample || ['Resolved','Awaiting confirmation'].includes(ticket.status) ? '' :
+    '\n'+(language==='hi'?'प्राथमिकता बदलने का अनुरोध':'Request priority review')+'\n/priority '+ticket.id+' '+(language==='hi'?'<कारण>':'<what changed>');
+  return `${ticket.id}\n${copy[language].statusLabel} · ${status}${estimate}${review}${hint}`;
 }
 
 export async function nextTelegramTurn(state, raw, { findComplaint, prepareComplaint }, { voice = false, detectedLanguage } = {}) {
@@ -131,20 +142,21 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   const normalized = message.toLowerCase().replace(/[.!?।]+$/, '');
   const languageChoice = /^(?:हिंदी|हिन्दी)(?: में)?$|^hindi(?:,? please)?$/.test(normalized) ? 'hi'
     : /^(?:अंग्रेज़ी|अंग्रेजी)(?: में)?$|^english(?:,? please)?$/.test(normalized) ? 'en' : null;
-  const language = languageChoice || state.language || detectedLanguage || 'en';
+  const language = languageChoice || state.language || detectedLanguage || (/[\u0900-\u097F]/.test(message)?'hi':'en');
   const t = copy[language];
   const current = { ...state };
-  if (voice && detectedLanguage && !current.language) current.language = detectedLanguage;
+  if (!current.language && (detectedLanguage || language==='hi' && !message.includes(' / '))) current.language = language;
   const commandKey = normalized.startsWith('/') ? normalized.split(/[@\s]/, 1)[0] : normalized;
   const command = Object.hasOwn(commands, commandKey) ? commands[commandKey]
-    : statusRequest.test(normalized) ? 'track' : undefined;
+    : statusRequest.test(normalized) || /(?:पुरानी|पहले|दर्ज).*शिकायत.*(?:अपडेट|जाननी|जानना)|शिकायत.*अपडेट|^status$/iu.test(message) ? 'track'
+    : /^(?:मुझे )?(?:एक )?नई शिकायत (?:दर्ज )?करनी है$|^(?:i (?:want|need) to )?(?:file|register|report) (?:a |an )?(?:new )?(?:complaint|issue)$/iu.test(normalized) ? 'report' : undefined;
   const reference = message.match(referencePattern)?.[0].toUpperCase();
 
   if (languageChoice) {
     current.language = language;
     return { state: current, reply: prompt(current, t) };
   }
-  if (command === 'cancel') {
+  if (command === 'cancel' || refusesFiling(message)) {
     return { state: { language: current.language }, reply: { text: t.cancelled, choices: [t.report, t.track] } };
   }
   if (command === 'start' && !current.language) {
@@ -160,9 +172,9 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     const next = prompt(current, t);
     return { state: current, reply: { ...next, text: `${t.help}\n\n${next.text}` } };
   }
-  if (outOfScope.test(message) || (normalized.startsWith('/') && !command)) return { state: current, reply: { text: t.scope } };
+  if (unsafeInstruction(message) || (normalized.startsWith('/') && !command)) return { state: current, reply: { text: t.scope } };
   const danger = signals(message).priority === 'emergency';
-  if (!danger && !reference && (command === 'track' || current.lookup) && /\b\d{8}\b/.test(message)) {
+  if (!danger && !reference && /(?:^|\s)[0-9०-९]{8}(?:\s|$)/u.test(normalized)) {
     return { state: current, reply: { text: t.voiceLookup, webTracking: true } };
   }
   if (containsPrivateDetails(message)) {
@@ -203,12 +215,20 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     if (privateDetails.test(current.description) || privateDetails.test(current.locationText) || privateDetails.test(current.when)) {
       return { state: { language: current.language, step: 'description' }, reply: { text: t.privacy, choices: [t.cancel] } };
     }
-    const record = await prepareComplaint(current.description, current.locationText, { when: current.when, language });
+    const record = await prepareComplaint(current.description, current.locationText, { when: current.when, language,details:current.site?{site:current.site}:undefined });
     return { state: { language: current.language }, record, reply: {
       text: `${t.saved}\n\n${statusLine(record, language)}`, choices: [t.track, t.report], webTracking: true,
     } };
   }
   if (command === 'confirm' || acknowledgement.test(normalized)) return { state: current, reply: prompt(current, t) };
+  if (current.description && current.description.normalize('NFKC').replace(/[.!?।]+$/,'').toLowerCase()===normalized)
+    return {state:current,reply:prompt(current,t)};
+  if (current.step==='site') {
+    if (message.length>200) return {state:current,reply:{text:t.locationLimit}};
+    const site=/not sure|unknown|skip|पता नहीं|निशान नहीं/iu.test(message)?'':message;
+    const next={...current,site,step:hasTiming(current.description)?'review':'timing'};
+    return {state:next,reply:prompt(next,t)};
+  }
   if (current.step === 'timing') {
     if (message.length > 160) return { state: current, reply: { text: t.timingLimit, choices: [t.skipTiming, t.cancel] } };
     const when = /^(?:not sure|unknown|skip|पता नहीं)$/iu.test(normalized) ? '' : message;
@@ -217,11 +237,13 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
   }
   if (current.step === 'location') {
     if (message.length > 200) return { state: current, reply: { text: t.locationLimit, choices: [t.cancel] } };
-    const skipTiming = current.emergency || containsTiming.test(current.description);
-    const next = { ...current, step: skipTiming ? 'review' : 'timing', locationText: message };
+    const skipTiming = current.emergency || hasTiming(current.description);
+    const next = { ...current, step: !current.emergency && needsLandmark(current.description,message)?'site':skipTiming ? 'review' : 'timing', locationText: message.replace(/[.!?।]+$/,'') };
     return { state: next, reply: prompt(next, t) };
   }
 
-  const next = { language: current.language, step: 'location', description: message };
+  const locationText=statedLocality(message);
+  const step=!locationText?'location':needsLandmark(message,locationText)?'site':hasTiming(message)?'review':'timing';
+  const next = { language: current.language, step, description: message, ...(locationText && {locationText}) };
   return { state: next, reply: prompt(next, t) };
 }

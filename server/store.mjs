@@ -43,6 +43,28 @@ function openDatabase() {
 async function initializeSchema(tx) {
   await tx.query("SELECT pg_advisory_xact_lock(hashtext('pramaan:schema'))");
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_complaints (id text PRIMARY KEY, data jsonb NOT NULL)`);
+  await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_desk ON pramaan_complaints ((data->>'desk'))`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_assignments (
+    complaint text PRIMARY KEY REFERENCES pramaan_complaints(id), officer text NOT NULL,
+    assigned timestamptz NOT NULL DEFAULT now()
+  )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_requests (
+    id uuid PRIMARY KEY, complaint text NOT NULL REFERENCES pramaan_complaints(id),
+    kind text NOT NULL CHECK (kind IN ('transfer','funding','task','status','priority')),
+    source text NOT NULL, author text NOT NULL, reason text NOT NULL,
+    destination text, amount integer, proposed text, created timestamptz NOT NULL DEFAULT now(),
+    state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','rejected')),
+    reviewer text, decision text, decided timestamptz
+  )`);
+  await tx.query(`CREATE UNIQUE INDEX IF NOT EXISTS pramaan_pending_kind
+    ON pramaan_requests(complaint,kind) WHERE state='pending'`);
+  await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_request_history ON pramaan_requests(complaint,created)`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_evidence (
+    request_id uuid PRIMARY KEY REFERENCES pramaan_requests(id), photo bytea NOT NULL
+  )`);
+  await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_inbox_owner ON pramaan_complaints ((data->>'owner'))`);
+  await tx.query(`CREATE INDEX IF NOT EXISTS pramaan_follow_due ON pramaan_complaints
+    (((data->'follow'->>'next')::bigint)) WHERE data ? 'follow'`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_voice_receipts (
     interaction_id text PRIMARY KEY, reference text UNIQUE NOT NULL,
     complaint_id text UNIQUE NOT NULL REFERENCES pramaan_complaints(id)
@@ -63,6 +85,11 @@ async function initializeSchema(tx) {
     PRIMARY KEY (session, id)
   )`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_migrations (id text PRIMARY KEY)`);
+  const upgrade=await tx.query("INSERT INTO pramaan_migrations VALUES ('priority-review-v1') ON CONFLICT DO NOTHING RETURNING id");
+  if (upgrade.rows.length) {
+    await tx.query('ALTER TABLE pramaan_requests DROP CONSTRAINT IF EXISTS pramaan_requests_kind_check');
+    await tx.query("ALTER TABLE pramaan_requests ADD CONSTRAINT pramaan_requests_kind_check CHECK (kind IN ('transfer','funding','task','status','priority'))");
+  }
 
   const sqlitePath = resolve(dataDir, 'complaints.sqlite');
   const migrationId = 'import-sqlite-complaints-v1';
@@ -81,6 +108,9 @@ async function initializeSchema(tx) {
   }
 
   const cutoff = Date.now() - 86_400_000;
+  // Imported records without a filing timestamp get an estimate from migration day.
+  await tx.query(`UPDATE pramaan_complaints SET data=data || jsonb_build_object('estimateFrom',$1::text)
+    WHERE data->>'createdAt' IS NULL AND data->>'estimateFrom' IS NULL`,[new Date().toISOString()]);
   await tx.query('DELETE FROM pramaan_sessions WHERE touched < $1', [cutoff]);
   await tx.query('DELETE FROM pramaan_replies WHERE touched < $1', [cutoff]);
 }

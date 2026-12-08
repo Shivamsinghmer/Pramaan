@@ -1,6 +1,8 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { signals, triage } from './triage.mjs';
 import { store } from './store.mjs';
+import { allocate, priorityOf, ranks } from './assignment.mjs';
+import { estimate, schedule, webOwner, save } from './followups.mjs';
 import { containsPrivateDetails, nextTelegramTurn } from './telegram-flow.mjs';
 
 export const sampleReference = 'PRM-DEMO';
@@ -19,11 +21,13 @@ const prompts = {
 
 async function prepareComplaint(description, locationText, { when, language, placeId, details } = {}) {
   const result = await triage({ description, locationText, language, placeId, roadOwner: details?.roadOwner });
-  return {
+  const record = {
     id: 'PRM-' + randomBytes(8).toString('hex').toUpperCase(),
     category: result.categoryLabel,
     location: result.place?.label || 'Pending location review',
     desk: result.deskLabel,
+    priority: result.priority,
+    sensitive: result.sensitive,
     status: ({ assigned: 'Queued for review', needs_review: 'Needs review', priority_review: 'Priority review' })[result.status],
     createdAt: new Date().toISOString(),
     description,
@@ -31,15 +35,48 @@ async function prepareComplaint(description, locationText, { when, language, pla
     ...(when ? { when } : {}),
     ...(details && Object.keys(details).length ? { details } : {}),
   };
+  record.hindi = language?.startsWith('hi') || false;
+  record.dueAt = estimate(record);
+  schedule(record,Date.parse(record.dueAt));
+  return record;
 }
 
-function publicRecord({ description, locationText, when, details, ...record }) {
-  return record;
+function publicRecord(record) {
+  const { id, category, location, desk, status, createdAt, updatedAt } = record;
+  return { id, category, location, desk, status, createdAt, dueAt:estimate(record), urgency:priorityOf(record),
+    ...(record.review && {review:record.review}), ...(updatedAt && { updatedAt }) };
+}
+
+export async function requestPriority(reference,reason,sessions) {
+  const danger=signals(reason).priority==='emergency';
+  const answer=(text,hi)=>({text:(danger?prompts.emergency+' ':'')+text,hi:(danger?'सुरक्षित जगह से 112 पर कॉल करें। ':'')+hi});
+  if (reason.trim().length<10 || reason.length>600 || containsPrivateDetails(reason))
+    return answer('Describe the new impact in 10–600 characters without private details.','निजी जानकारी के बिना 10 से 600 अक्षरों में नई परेशानी बताएं।');
+  return store.transaction(async tx=>{
+    const {rows:[row]}=await tx.query(`SELECT c.data FROM pramaan_complaints c LEFT JOIN pramaan_voice_receipts v ON v.complaint_id=c.id
+      WHERE (c.id=$1 OR v.reference=$1) AND (c.data->>'owner'=ANY($2::text[]) OR c.data->>'contact'=ANY($3::text[]))
+      FOR UPDATE OF c`,[reference,sessions.filter(s=>s.startsWith('web:')).map(webOwner),sessions.filter(s=>s.startsWith('telegram:'))]);
+    const data=row?.data;
+    if (!data) return answer('Use the original filing device or linked chat. For a call, verify your PIN first.','मूल डिवाइस या जुड़े चैट से अनुरोध करें। कॉल के लिए पहले पिन सत्यापित करें।');
+    if (['Resolved','Awaiting confirmation'].includes(data.status)) return answer('This case is closed or awaiting your confirmation.','यह मामला बंद है या आपकी पुष्टि बाकी है।');
+    const current=priorityOf(data);
+    if (current==='emergency') return answer('This case already has the highest priority.','यह शिकायत पहले ही सर्वोच्च प्राथमिकता पर है।');
+    const {rows:[last]}=await tx.query("SELECT state,decided FROM pramaan_requests WHERE complaint=$1 AND kind='priority' ORDER BY created DESC LIMIT 1",[data.id]);
+    if (last?.state==='pending') return answer('A priority review is already pending.','प्राथमिकता की समीक्षा पहले से लंबित है।');
+    if (!danger && last && Date.now()-Date.parse(last.decided)<86400000)
+      return answer('The district head reviewed this recently. Allow 24 hours before another request.','हाल में समीक्षा हुई है। अगले अनुरोध से पहले 24 घंटे प्रतीक्षा करें।');
+    const proposed=danger?'emergency':ranks[Math.max(0,Math.min(ranks.indexOf(current)-1,ranks.indexOf(signals(reason).priority)))];
+    await tx.query(`INSERT INTO pramaan_requests(id,complaint,kind,source,author,reason,proposed)
+      VALUES($1,$2,'priority',$3,'Resident',$4,$5)`,[randomUUID(),data.id,data.desk,reason.trim(),proposed]);
+    data.review='pending';
+    await save(tx,data);
+    return answer('Sent to the district head for priority review.','प्राथमिकता समीक्षा के लिए जिला प्रमुख को अनुरोध भेज दिया गया है।');
+  });
 }
 
 export async function registerComplaint(description, locationText) {
   const record = await prepareComplaint(description, locationText);
-  await insertComplaint(store, record);
+  await store.transaction(tx=>insertComplaint(tx,record));
   return publicRecord(record);
 }
 
@@ -93,8 +130,9 @@ async function checkVoiceReceipt(db, reference, pin) {
   return ticket ? { ...ticket, id: reference } : null;
 }
 
-function insertComplaint(db, record) {
-  return db.query('INSERT INTO pramaan_complaints VALUES ($1, $2)', [record.id, JSON.stringify(record)]);
+async function insertComplaint(db, record) {
+  await db.query('INSERT INTO pramaan_complaints VALUES ($1, $2)', [record.id, JSON.stringify(record)]);
+  await allocate(db);
 }
 
 export async function complaintUpdate(id, db = store) {
@@ -159,7 +197,7 @@ async function nextTurn(db, state, raw, action, voicePin) {
   if (state.step === 'review') {
     if (/^(yes|submit|confirm|haan|हाँ)[.!]?$/i.test(message) || action === 'submit') {
       const record = await prepareComplaint(state.description, state.locationText);
-      return { state: {}, record, reply: { text: 'Your complaint was saved in Pramaan. Keep this reference to check for updates.', ticket: publicRecord(record) } };
+      return { state: {}, record, reply: { text: 'Your complaint was saved in Pramaan. Keep this reference and return on this device for follow-ups.', ticket: publicRecord(record), followups:true } };
     }
     return { state, reply: { text: 'Type “submit” to save this report or “cancel” to discard it.', actions: ['submit', 'cancel'] } };
   }
@@ -197,7 +235,22 @@ export async function sendTurn(session, requestId, message, action, input) {
       ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
       : await nextTurn(tx, state, message, action, input?.voicePin);
     const now = Date.now();
-    if (turn.record) await insertComplaint(tx, turn.record);
+    if (turn.record) {
+      if (session.startsWith('telegram:')) turn.record.contact=session;
+      else turn.record.owner=webOwner(session);
+      await insertComplaint(tx, turn.record);
+    }
+    if (turn.reply.telegramReceipt) {
+      const {rows:[row]}=await tx.query(`SELECT c.data FROM pramaan_complaints c JOIN pramaan_voice_receipts v
+        ON v.complaint_id=c.id WHERE v.reference=$1 FOR UPDATE OF c`,[turn.reply.ticket.id]);
+      if (row) {
+        row.data.owner=webOwner(session);
+        row.data.voiceRef=turn.reply.ticket.id;
+        if (!row.data.follow && !row.data.feedback && !['Resolved','Not confirmed'].includes(row.data.status))
+          schedule(row.data,Date.parse(estimate(row.data)) || now);
+        await save(tx,row.data);
+      }
+    }
     if (turn.state.step || turn.state.language || turn.state.lookup || turn.state.telegramReceipt) {
       await tx.query(`INSERT INTO pramaan_sessions (id, data, touched) VALUES ($1, $2, $3)
         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, touched = EXCLUDED.touched`,

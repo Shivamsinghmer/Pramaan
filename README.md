@@ -2,6 +2,33 @@
 
 Pramaan is a Kanpur Nagar civic grievance prototype built with Next.js App Router, Tailwind CSS, and Node.js. Web chat, Telegram, and the local call simulation use the same PostgreSQL complaint store and Kanpur triage logic. Live Sarvam can use the same store through the complaint tools below.
 
+## Officer workspace
+
+On a new checkout, run `node scripts/setup-staff.mjs` once before starting the app. Open [Officer sign in](http://127.0.0.1:4173/staff). The local setup creates one separate random key per desk and one district-head key in the ignored `.pramaan-data/staff-keys.txt`. Keep this file private. Only SHA-256 digests and staff IDs go into the server-only `PRAMAAN_STAFF` roster in `.env.local`. Restart after a roster change. For a hosted deployment provision independent keys and set a JSON array of entries with unique `id`, `desk` (a key from `server/kanpur.mjs` or `head`), and `hash` in that environment. Remove an entry to revoke it. Do not share a key across people. The browser keeps the key in memory until sign-out or reload.
+
+1. File a water complaint in Govind Nagar. Sign in with the Urban drinking water key. Cases sort by emergency, urgent, time-sensitive and routine, then oldest first. Use Refresh to see changes from another desk.
+2. Request a transfer, funding in whole rupees, another task, or a status update. The district head reviews these under **Awaiting approval** and records a decision note. Funding approval only records authorization. The original desk retains the case until an approved transfer commits. Both parties can see the decision.
+3. Have a site visit or work in progress approved. Then choose **Work completed**, attach a JPEG, PNG or WebP photo up to 2 MB, and request district review. The server re-encodes evidence as JPEG without embedded metadata. The head and current desk can view it. A completion approval triggers resident verification. Only an affirmative resident response resolves a case.
+4. Review **Alerts** for missed visits, unfinished work, disputes and unanswered cases. A new approved work update starts the next review cycle. The resident status and desk are shared across channels. Staff notes, evidence, chat identifiers and approval requests stay private.
+
+### Assignment and priority
+
+Add another local officer with `node scripts/add-officer.mjs city-water city-water-02`, using a fresh ID for each officer. Restart the server to load roster changes. Use `active: false` on a roster entry to remove its access and reassign open cases on the next allocation. The district head can inspect each desk under **Department workload**. Desks without eligible officers show an alert.
+
+New or transferred cases go to the least-loaded active officer in their department. Emergency, urgent, time-sensitive and routine cases carry 4, 3, 2 and 1 points respectively. A case waiting for resident verification carries half a point and leaves the actionable queue. Ties use open case count, assignment count and staff ID. Current owners retain cases until transfer or removal. Resolved cases stop contributing to workload.
+
+The queue sorts actionable cases by urgency, then filing time and reference. Missing the estimate raises a routine case to time-sensitive. A two-day delay or resident dispute makes it at least urgent. These are prototype scheduling choices. Repeated status checks never promote a complaint. Use **Request priority review** on the original browser or send `/priority <reference> <what changed>` in the linked private Telegram chat. The district head must approve a change. One pending request per case and a 24-hour cooldown after a decision limit duplicate requests. New danger reports receive safety guidance and bypass the cooldown.
+
+### Estimates and follow-ups
+
+The existing service estimates use calendar days from filing. Electricity takes 2, sanitation 4, water 5, ration and general review 7, roads 14 and Anganwadi 15. These are prototype estimates. For imported cases missing a date, the estimate starts on migration day.
+
+After the estimate passes, Pramaan asks about the visit and progress. Completion review can start earlier. Each unanswered question gets at most five scheduled prompts at least 24 hours apart. After a final 24-hour response window the next sweep sets **Not confirmed**. A dispute immediately raises an alert and prompts for the reason. A failed Telegram send does not count as a reminder.
+
+Telegram filings use the originating private chat. Voice callers must verify the reference and PIN on the website, then optionally claim the Telegram receipt. Web filings and verified calls use the same browser’s local inbox, checked on page open, focus and every minute while visible. Clearing site storage removes that device link. In-app prompts are visible when the app opens and do not use operating-system push. Cases without a verified channel cannot receive messages. Older anonymous filings are never matched to chats by guessing.
+
+The Node server checks every 15 minutes unless `PRAMAAN_FOLLOWUPS=off`. Vercel uses the daily 05:00 UTC schedule in `vercel.json`. Set a strong server-only `CRON_SECRET` on Vercel before deploying. The cron handler rejects unsigned requests. Each sweep processes up to 100 due cases with a 20-second budget. Monitor the returned failure count and backlog before scaling beyond the prototype.
+
 ## Run locally
 
 Use Node 22.13 or later.

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { savedTurn } from './complaints.mjs';
 import { store } from './store.mjs';
+import { dateLabel, estimate } from './followups.mjs';
 
 export const telegramReceiptCommand = /^\/start(?:@\w+)?\s+receipt_([a-z\d_-]{32})$/i;
 
@@ -46,6 +47,11 @@ export async function redeemTelegramReceipt(session, updateId, token, hindi) {
         : 'This receipt link has expired or was already used. Check your complaint on Pramaan to create a fresh link.',
       webTracking: true,
     };
+    if (receipt) {
+      const {rows:[row]} = await tx.query(`UPDATE pramaan_complaints c SET data=c.data || jsonb_build_object('contact',$1::text,'hindi',$2::boolean)
+        FROM pramaan_voice_receipts v WHERE v.complaint_id=c.id AND v.reference=$3 RETURNING c.data`,[session,hindi,receipt.reference]);
+      if (row && estimate(row.data)) reply.text += '\n' + (hindi ? 'अनुमानित समाधान' : 'Estimated completion') + ' · ' + dateLabel(estimate(row.data),hindi?'hi':'en');
+    }
     await tx.query('INSERT INTO pramaan_replies VALUES ($1, $2, $3, $4)', [session, updateId, JSON.stringify(reply), now]);
     return reply;
   });

@@ -3,6 +3,7 @@ import { registerVoiceComplaint, voiceComplaintPin, voiceComplaintUpdate, voiceD
 import { getPlace, searchPlaces } from './kanpur.mjs';
 import { containsPrivateDetails } from './telegram-flow.mjs';
 import { signals, triage } from './triage.mjs';
+import { hasTiming, needsLandmark, refusesFiling, unsafeInstruction } from './intake.mjs';
 
 const intake = z.object({
   description: z.string().trim().min(1).max(1500),
@@ -33,6 +34,12 @@ const categoryFields = {
 const restrictedFields = ['official', 'office', 'officeSite', 'serviceRequested', 'demand', 'evidenceNote'];
 const detailKeys = new Set([...generalFields, ...Object.values(categoryFields).flat(), ...restrictedFields, 'pensionType', 'pensionPeriod']);
 const statusHindi = {
+  'Site visited': 'अधिकारी ने स्थल का निरीक्षण किया है।',
+  'Awaiting confirmation': 'काम पूरा होने की पुष्टि आपसे बाकी है।',
+  'Not confirmed': 'समाधान की पुष्टि नहीं हुई है।',
+  'Disputed': 'जिला प्रमुख की समीक्षा बाकी है।',
+  'In progress': 'आपकी शिकायत पर काम जारी है।',
+  'Resolved': 'आपकी शिकायत का समाधान हो गया है।',
   'Queued for review': 'शिकायत समीक्षा के लिए कतार में है।',
   'Needs review': 'शिकायत की समीक्षा बाकी है।',
   'Priority review': 'शिकायत प्राथमिकता से समीक्षा के लिए दर्ज है।',
@@ -47,17 +54,20 @@ function parseDetails(text) {
 async function review(input, details) {
   const result = await triage({ ...input, roadOwner: details.roadOwner });
   const options = result.place || !input.locationText ? [] : searchPlaces(input.locationText, 5);
-  const missing = [...generalFields, ...(categoryFields[result.category] || []), ...(result.sensitive ? restrictedFields : [])]
-    .filter(field => !details[field]);
+  const missing = [
+    ...(!input.locationText && !result.place ? ['public locality'] : []),
+    ...(needsLandmark(input.description,input.locationText) && !details.site ? ['optional public landmark'] : []),
+    ...(!hasTiming(input.description) && !details.when ? ['approximate timing'] : []),
+  ];
   const guidance = [
     result.place ? `Verified locality: ${result.place.label} (placeId ${result.place.id}).`
       : options.length ? `Confirm the locality with the caller. Options: ${options.map(({ label, tehsil, id }) =>
         `${label}${tehsil ? ` (${tehsil})` : ''} [${id}]`).join(', ')}.`
         : 'Ask for a Kanpur Nagar locality or public landmark if the caller has not given a clear location.',
     `Service: ${result.categoryLabel}.`,
-    missing.length ? `Check only these details if the caller has not already supplied them: ${missing.join(', ')}.` : 'Review the known facts with the caller.',
+    missing.length ? `Ask one question about ${missing[0]} only if still unknown. Accept a skipped optional detail and never repeat a question.` : 'Review the known facts with the caller.',
     result.priority === 'emergency' ? 'If there is immediate danger, advise the caller to contact 112 when safe.' : '',
-    'Ask for explicit agreement after reading back the known facts before calling the filing tool.',
+    'Ask for explicit filing consent after reading back the facts. Wait for the filing tool result and read both tracking number and PIN before ending.',
   ].filter(Boolean).join(' ');
   return { status: 200, data: { guidance } };
 }
@@ -73,6 +83,7 @@ export async function sarvamComplaintResponse(action, body) {
     return { status: 200, data: {
       update: language === 'hi' ? statusHindi[ticket.status] || ticket.status : ticket.status,
       lastUpdatedAt: date.format(new Date(ticket.updatedAt || ticket.createdAt)),
+      estimatedCompletion: ticket.dueAt ? date.format(new Date(ticket.dueAt)) : '',
     } };
   }
 
@@ -97,6 +108,10 @@ export async function sarvamComplaintResponse(action, body) {
     return { status: 400, data: { error: 'detailsJson must be a JSON object encoded as text.' } };
   }
   const intakeText = [input.data.description, input.data.locationText, ...Object.values(details)].join('\n');
+  if (unsafeInstruction(intakeText) || refusesFiling(intakeText)) {
+    const guidance='Do not file. Clarify whether the resident wants to report an issue or check an existing one.';
+    return action==='review'?{status:200,data:{guidance}}:{status:400,data:{error:guidance}};
+  }
   if (containsPrivateDetails(intakeText)) {
     const safety = signals(intakeText).priority === 'emergency'
       ? 'If there is immediate danger, advise the caller to contact 112 when safe. ' : '';
@@ -108,8 +123,11 @@ export async function sarvamComplaintResponse(action, body) {
 
   const { interactionId, description, locationText, language, placeId } = input.data;
   const verifiedPlace = getPlace(placeId);
+  if (!verifiedPlace && !locationText) return {status:400,data:{error:'Ask for a public locality before filing.'}};
   const reference = await registerVoiceComplaint(interactionId, description, locationText || verifiedPlace?.label || '', {
     language, placeId: verifiedPlace?.id, when: details.when, details,
   });
-  return { status: 200, data: { reference, pin: voiceComplaintPin(reference) } };
+  const pin=voiceComplaintPin(reference);
+  const ticket=await voiceComplaintUpdate(reference,pin);
+  return { status: 200, data: { reference, pin, estimatedCompletion:ticket?.dueAt || '' } };
 }

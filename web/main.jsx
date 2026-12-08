@@ -6,6 +6,7 @@ import {
   MessageCircle, MessagesSquare, Mic, Phone, PhoneOff, Send, ShieldCheck, X,
 } from 'lucide-react';
 import SarvamCall from './sarvam-call';
+import Inbox, { remember, PriorityRequest } from './inbox';
 
 const shortcuts = [
   { action: 'report', label: 'Register a complaint', icon: ClipboardList },
@@ -47,13 +48,13 @@ function TelegramReceipt({ session, reference }) {
   return <div className="ticket-actions">
     {link ? <>
       <a href={link} target="_blank" rel="noreferrer" className="secondary">Open Telegram <ExternalLink size={14} /></a>
-      <p>Tap Start in the bot chat to receive your receipt.</p>
+      <p>Tap Start in the bot chat to receive your receipt and follow-ups.</p>
     </> : <button type="button" disabled={pending} onClick={prepareLink}>{pending ? 'Preparing link…' : 'Get Telegram receipt'}</button>}
     {error && <p role="status">{error}</p>}
   </div>;
 }
 
-function Ticket({ ticket, receiptSession }) {
+function Ticket({ ticket, receiptSession, session }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -67,7 +68,9 @@ function Ticket({ ticket, receiptSession }) {
     <div className="ticket-top"><strong>{ticket.id}</strong><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy ID'}</button></div>
     <div>{ticket.category} · {ticket.location}</div>
     <span>{ticket.desk}</span>
+    {ticket.dueAt && <div>Estimated completion · {new Date(ticket.dueAt).toLocaleDateString('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'})}</div>}
     <span className="ticket-status"><Check size={13} />{ticket.status}</span>
+    <PriorityRequest ticket={ticket} session={session}/>
     {receiptSession && <TelegramReceipt session={receiptSession} reference={ticket.id} />}
   </div>;
 }
@@ -113,6 +116,7 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
       });
       const data = await response.json();
       if (!response.ok) throw new Error();
+      if (data.ticket && (data.followups || data.telegramReceipt)) remember(session);
       setMessages(items => [...items, { ...data, role: 'assistant' }]);
       if (canSpeak && window.speechSynthesis) {
         window.speechSynthesis.cancel();
@@ -196,7 +200,7 @@ function Conversation({ channel = 'web', command, onTryCall, canSpeak = false, i
           {item.role === 'assistant' && <Mark size={15} />}
           <div className="bubble">
             <div>{item.text}</div>
-            {item.ticket && <Ticket ticket={item.ticket} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
+            {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
             {item.actions && index === messages.length - 1 && <div className="ticket-actions">
               <button disabled={pending || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
               <button disabled={pending || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
@@ -341,6 +345,7 @@ export default function Pramaan() {
         </nav>
       </div>
     </header>
+    <Inbox/>
     <main id="top">
       <section className="hero relative isolate" aria-labelledby="hero-title">
         <div className="hero-ground" aria-hidden="true"><div className="hero-grid" /><div className="hero-contours" /></div>
@@ -396,7 +401,7 @@ export default function Pramaan() {
         </div>
       </section>
     </main>
-    <footer className="site-footer"><div className="content flex items-center justify-between gap-2.5"><span className="footer-brand">pramaan<span className="brand-period">.</span></span><span><ShieldCheck size={16} /> Hackathon prototype · Kanpur Nagar</span></div></footer>
+    <footer className="site-footer"><div className="content flex flex-wrap items-center justify-between gap-2.5"><span className="footer-brand">pramaan<span className="brand-period">.</span></span><a className="font-bold hover:underline" href="/staff">Officer sign in</a><span><ShieldCheck size={16} /> Hackathon prototype · Kanpur Nagar</span></div></footer>
     {mode && <ModeDialog mode={mode} dismiss={() => setMode('')} config={config} onWebTask={startWebTask} />}
   </>;
 }

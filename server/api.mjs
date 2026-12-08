@@ -1,10 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
-import { complaintUpdate, registerComplaint, sendTurn, voiceDigits } from './complaints.mjs';
+import { complaintUpdate, registerComplaint, requestPriority, sendTurn, voiceDigits } from './complaints.mjs';
 import { createVoiceSession, voiceAgent } from './sarvam.mjs';
 import { sarvamComplaintResponse } from './sarvam-complaints.mjs';
 import { speechToTextConfigured } from './sarvam-stt.mjs';
 import { telegramLink, telegramMode, telegramReceipts, telegramResponse } from './telegram.mjs';
 import { issueTelegramReceipt } from './telegram-receipts.mjs';
+import { staffAction } from './staff.mjs';
+import { deliverFollowups } from './telegram.mjs';
+import { webInbox } from './followups.mjs';
 
 const env = process.env;
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -34,13 +37,13 @@ function fail(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-async function getBody(request) {
+async function getBody(request, limit=bodyLimit) {
   const chunks = [];
   let bytes = 0;
   if (request.body) {
     for await (const chunk of request.body) {
       bytes += chunk.byteLength;
-      if (bytes > bodyLimit) throw fail(413, 'The message is too large.');
+      if (bytes > limit) throw fail(413, 'The message is too large.');
       chunks.push(chunk);
     }
   }
@@ -92,6 +95,32 @@ export async function serveApi(request) {
     const url = new URL(request.url);
     const { pathname } = url;
     const { method } = request;
+    if (method === 'POST' && pathname === '/api/staff') {
+      const body=await getBody(request,3000000);
+      const result=await staffAction(request.headers,body);
+      if (body.action==='decide' && body.state==='approved' &&
+        result.requests.some(r=>r.id===body.id && r.proposed==='Awaiting confirmation')) {
+        await deliverFollowups(body.complaint).catch(()=>console.warn('Verification delivery deferred.'));
+      }
+      return json(200,result);
+    }
+    if (method === 'GET' && pathname === '/api/followups') {
+      if (!env.CRON_SECRET || !matchesSecret(request.headers.get('authorization'),'Bearer '+env.CRON_SECRET)) throw fail(401,'Unauthorized.');
+      return json(200,await deliverFollowups());
+    }
+    if (method === 'POST' && pathname === '/api/priority') {
+      const {sessions,reference,reason}=await getBody(request);
+      if (!Array.isArray(sessions) || sessions.length>50 || !sessions.every(s=>typeof s==='string' && uuid.test(s)) ||
+        typeof reference!=='string' || !/^(?:PRM-[A-F\d]{16}|\d{8})$/.test(reference) || typeof reason!=='string' || reason.length>600)
+        throw fail(400,'Invalid review request.');
+      return json(200,await requestPriority(reference,reason,sessions.map(s=>'web:'+s)));
+    }
+    if (method === 'POST' && pathname === '/api/inbox') {
+      const {sessions,code,value}=await getBody(request);
+      if (!Array.isArray(sessions) || sessions.length>50 || !sessions.every(s=>typeof s==='string' && uuid.test(s)) ||
+        (code !== undefined && (typeof code!=='string' || !/^[a-f0-9]{10}$/.test(code) || typeof value!=='string'))) throw fail(400,'Invalid response.');
+      return json(200,await webInbox(sessions,code,value));
+    }
     if (!env.PRAMAAN_SARVAM_CALLBACK_PORT && method === 'POST' && sarvamActions.has(pathname)) {
       return await serveSarvamCallback(request);
     }

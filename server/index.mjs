@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import next from 'next';
 import { serveApi, serveSarvamCallback } from './api.mjs';
-import { runTelegram } from './telegram.mjs';
+import { runTelegram, deliverFollowups } from './telegram.mjs';
 
 const env = process.env;
 const hostname = env.HOST || '127.0.0.1';
@@ -67,4 +67,11 @@ if (env.PRAMAAN_SARVAM_CALLBACK_PORT) {
 server.listen(port, hostname, () => {
   console.log(`Pramaan is running at http://${hostname}:${port}`);
   void runTelegram(telegram.signal);
+  if (env.PRAMAAN_FOLLOWUPS !== 'off') {
+    const tick = () => deliverFollowups().catch(()=>console.warn('Follow-up sweep failed.'));
+    const timer = setInterval(tick, 15*60_000);
+    timer.unref();
+    server.on('close',()=>clearInterval(timer));
+    void tick();
+  }
 });

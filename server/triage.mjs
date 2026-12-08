@@ -26,7 +26,7 @@ function localClassification(text) {
 export function signals(text) {
   const affirmative = text.replace(/no (?:fallen or )?live wire|no electric shock|wire (?:has|had) not fallen|\b(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+on fire\b|करंट नहीं (?:लग रहा|लगा)|तार नहीं गिरा(?: है)?/giu, '');
   const danger = /live wire|sparking wire|electrocut|electric shock|shock.{0,24}(?:touch|pole)|person.{0,20}trapped|trapped.{0,20}(?:person|child)|building collapsed|on fire|करंट|झटका|चिंगारी|आग लगी|तार गिरा है|کرنٹ/iu.test(affirmative);
-  const urgent = /only (?:source|tap|hand.?pump)|no alternative|whole (?:locality|village).{0,30}(?:without|power|water)|main water pipe burst|flood(?:ing|ed).{0,25}(?:entrance|home)|एकमात्र.{0,22}(?:नल|पानी|हैंड)|पूरे गाँव की बिजली/iu.test(text);
+  const urgent = /only (?:source|tap|hand.?pump)|no alternative|whole (?:locality|village).{0,30}(?:without|power|water)|main water pipe burst|flood(?:ing|ed).{0,25}(?:entrance|home)|(?:एकमात्र|इकलौत[ाीे]).{0,22}(?:नल|पानी|हैंड|स्रोत)|पूरे गाँव की बिजली/iu.test(text);
   const deadline = /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
   return {
     priority: danger ? 'emergency' : urgent ? 'urgent' : deadline ? 'time-sensitive' : 'routine',

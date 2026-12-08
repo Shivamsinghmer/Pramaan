@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { savedTurn, sendTurn } from './complaints.mjs';
+import { requestPriority, savedTurn, sendTurn } from './complaints.mjs';
+import { telegramFeedback, runFollowups } from './followups.mjs';
 import { speechToTextConfigured, transcribeSpeech } from './sarvam-stt.mjs';
 import { redeemTelegramReceipt, telegramReceiptCommand } from './telegram-receipts.mjs';
 
@@ -96,6 +97,14 @@ export async function telegramResponse(update) {
     return telegramMessage(chat.id, await pending);
   }
   if (typeof text !== 'string' || !text.trim()) return null;
+  const feedback = await telegramFeedback(session,text);
+  if (feedback) return telegramMessage(chat.id,feedback);
+  if (/^\/priority\b/i.test(text.trim())) {
+    const match=/^\/priority\s+(PRM-[a-f\d]{16}|\d{8})\s+([\s\S]+)/i.exec(text.trim());
+    if (!match) return telegramMessage(chat.id,{text:'Use /priority <reference> <what changed>\n/priority <शिकायत नंबर> <नई परेशानी>'});
+    const reply=await requestPriority(match[1].toUpperCase(),match[2],[session]);
+    return telegramMessage(chat.id,{text:/[\u0900-\u097F]/.test(match[2])?reply.hi:reply.text});
+  }
   if (text.length > 1500) return telegramMessage(chat.id, { text: 'Please shorten your message to 1,500 characters.' });
   const receipt = text.trim().match(telegramReceiptCommand);
   if (receipt && telegramReceipts) {
@@ -128,6 +137,13 @@ async function telegramApi(method, payload, signal, timeout = 10_000) {
     });
   }
   return body.result;
+}
+
+export function deliverFollowups(only=null) {
+  return runFollowups(async (session,prompt)=>{
+    if (!telegramLink || !/^telegram:[1-9]\d*$/.test(session)) throw new Error('No private destination.');
+    await telegramApi('sendMessage',telegramMessage(Number(session.slice(9)),prompt),AbortSignal.timeout(5000));
+  },Date.now(),100,only);
 }
 
 export async function runTelegram(signal) {

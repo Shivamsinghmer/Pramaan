@@ -13,7 +13,7 @@ const statusLabels = {
 };
 const callEndedNotice = 'Call ended. Keep your tracking number and PIN if Pramaan gave you both. You can also register or track a complaint in web chat.';
 const interruptedNotice = 'The call connection closed. Start a new call or continue in web chat.';
-const greeting = 'नमस्ते, मैं प्रमाण हूँ। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
+const greeting = 'नमस्ते, मैं प्रमाण हूँ, कानपुर नगर का शिकायत सहायक। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
 
 export default function SarvamCall({ config, onActiveChange }) {
   const session = useRef(null);

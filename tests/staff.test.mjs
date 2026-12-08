@@ -1,0 +1,250 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+
+delete process.env.DATABASE_URL;
+const dir = await mkdtemp(join(tmpdir(), 'pramaan-staff-'));
+process.env.PRAMAAN_DATA_DIR = dir;
+const keys = {};
+const roster = ['head','city-water','city-power','priority-review'].map(desk => {
+  keys[desk] = randomBytes(32).toString('hex');
+  return { desk, id:desk+'-qa', hash:createHash('sha256').update(keys[desk]).digest('hex') };
+});
+process.env.PRAMAAN_STAFF = JSON.stringify(roster);
+const { serveApi } = await import('../server/api.mjs');
+const { store } = await import('../server/store.mjs');
+const { registerComplaint, complaintUpdate, sendTurn } = await import('../server/complaints.mjs');
+const { day, webInbox, runFollowups, telegramFeedback } = await import('../server/followups.mjs');
+after(async () => { await store.close(); await rm(dir,{recursive:true,force:true}); });
+
+async function dispatch(role, body) {
+  const result = await serveApi(new Request('http://localhost/api/staff',{ method:'POST',
+    headers:{ authorization:'Bearer '+keys[role] },body:JSON.stringify(body) }));
+  return result;
+}
+async function visit(role, body={action:'load'}, status=200) {
+  const result = await dispatch(role,body);
+  const data = await result.json();
+  assert.equal(result.status,status,typeof data === 'string'?data:'Unexpected response');
+  return data;
+}
+const water = 'city-water', power = 'city-power';
+test('staff access fails closed, rejects forged roles and keeps private fields off resident receipts', async () => {
+  await visit('nobody',undefined,401);
+  await visit(water,{action:'load',head:true},400);
+  const item = await registerComplaint('The only handpump is dry. Someone asked for a bribe.', 'Govind Nagar');
+  assert.equal(item.priority,undefined);
+  assert.equal(item.sensitive,undefined);
+  assert.equal((await visit(power)).cases.length,0);
+  assert.match((await visit(water)).cases[0].description,/Restricted/);
+  assert.match((await visit('head')).cases[0].description,/bribe/);
+});
+test('urgency and then age sort old and new cases, including Hindi sole-source outages',async()=>{
+  await registerComplaint('Live wire on the street','Govind Nagar');
+  await registerComplaint('Water supply deadline is today','Govind Nagar');
+  await registerComplaint('हैंडपंप पानी का इकलौता स्रोत है और खराब है','Govind Nagar');
+  for (const year of ['2023','2022']) {
+    await store.query('INSERT INTO pramaan_complaints VALUES($1,$2)',[year,JSON.stringify({
+      desk:'Urban drinking water',createdAt:year+'-01-01',description:'Only source of drinking water is dry.' })]);
+  }
+  await registerComplaint('Tap leaks','Govind Nagar');
+  const {cases} = await visit('head');
+  assert.deepEqual(cases.map(c=>c.priority),['emergency','urgent','urgent','urgent','urgent','time-sensitive','routine']);
+  assert.deepEqual(cases.slice(1,3).map(c=>c.id),['2022','2023']);
+});
+test('transfer requires a district decision, rejection leaves ownership intact, approval moves once',async()=>{
+  const {id:complaint} = await registerComplaint('Water supply has stopped at the tap','Govind Nagar');
+  const input = {action:'request',kind:'transfer',destination:power,reason:'Repair the supply line',complaint};
+  await visit(power,input,404);
+  await visit('head',input,403);
+  await visit(water,{...input,destination:water},400);
+  const submitted = await visit(water,input);
+  await visit(water,input,409);
+  assert.equal((await complaintUpdate(complaint)).desk,'Urban drinking water');
+  const decision = {action:'decide',complaint,id:submitted.requests[0].id,state:'rejected',decision:'Check the meter first.'};
+  await visit(water,decision,403);
+  await visit('head',decision);
+  assert.equal((await complaintUpdate(complaint)).desk,'Urban drinking water');
+  const retry = await visit(water,input);
+  const approve = {...decision,id:retry.requests[0].id,state:'approved',decision:'Meter checked and confirmed.'};
+  const race = await Promise.all([dispatch('head',approve),dispatch('head',approve)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  await visit('head',approve,409);
+  assert.equal((await complaintUpdate(complaint)).desk,'Urban electricity');
+  assert.equal((await visit(water)).cases.some(c=>c.id===complaint),false);
+  assert.equal((await visit(water)).requests[0].state,'approved');
+  assert.ok((await visit(power)).cases.some(c=>c.id===complaint));
+  await visit(water,input,404);
+});
+test('funding and tasks require notes, prevent early closure and protect resident data',async()=>{
+  const {id:complaint} = await registerComplaint('Tap is leaking','Govind Nagar');
+  const input = {action:'request',kind:'funding',amount:4000,complaint,reason:'Replace broken pipe'};
+  for (const amount of [-5,0,1.5,'500']) await visit(water,{...input,amount},400);
+  const fund = (await visit(water,input)).requests[0];
+  const task = (await visit(water,{action:'request',kind:'task',complaint,reason:'Arrange site inspection'})).requests[0];
+  const move = (await visit(water,{action:'request',kind:'transfer',destination:power,complaint,reason:'Check supply line'})).requests[0];
+  const decide = { action:'decide',id:move.id,complaint,state:'approved',decision:'Proceed as requested' };
+  await visit('head',decide,409);
+  await visit(water,{action:'progress',complaint,status:'Resolved'},400);
+  await visit('head',{...decide,id:fund.id,decision:' '},400);
+  await visit('head',{...decide,id:fund.id});
+  await visit('head',{...decide,id:task.id});
+  await visit('head',{...decide,state:'rejected'});
+  const ticket = await complaintUpdate(complaint);
+  assert.equal(ticket.status,'Queued for review');
+  assert.doesNotMatch(JSON.stringify(ticket),/4000|Proceed|Replace broken/);
+});
+async function newWeb() {
+  const session=randomUUID();
+  const turn=(message,action)=>sendTurn('web:'+session,randomUUID(),message,action);
+  await turn('','report');
+  await turn('The only tap has been dry for weeks');
+  await turn('Govind Nagar');
+  const {ticket}=await turn('','submit');
+  assert.equal(Date.parse(ticket.dueAt)-Date.parse(ticket.createdAt),5*day);
+  return {session,complaint:ticket.id,due:Date.parse(ticket.dueAt)};
+}
+
+async function requestStatus(complaint,proposed,photo) {
+  const input={action:'request',complaint,kind:'status',reason:'Test site inspection completed',proposed,photo};
+  const result=await visit(water,input);
+  const request=result.requests.find(r=>r.complaint===complaint && r.state==='pending');
+  assert.notEqual((await complaintUpdate(complaint)).status,proposed);
+  return request.id;
+}
+const approveStatus=(complaint,id)=>visit('head',{action:'decide',id,complaint,state:'approved',decision:'Reviewed the site report'});
+async function complete(complaint) {
+  await approveStatus(complaint,await requestStatus(complaint,'In progress'));
+  const input={action:'request',complaint,kind:'status',reason:'New tap fitted',proposed:'Awaiting confirmation'};
+  await visit(water,input,400);
+  await visit(water,{...input,photo:'this-is-not-a-real-photo'},400);
+  const image=await sharp({create:{width:16,height:16,channels:3,background:'green'}}).png().toBuffer();
+  const id=await requestStatus(complaint,'Awaiting confirmation',image.toString('base64'));
+  const photo=await visit('head',{action:'evidence',id});
+  assert.equal((await sharp(Buffer.from(photo.photo,'base64')).metadata()).format,'jpeg');
+  await visit(power,{action:'evidence',id},404);
+  await approveStatus(complaint,id);
+  const ticket=await complaintUpdate(complaint);
+  assert.equal(ticket.status,'Awaiting confirmation');
+  assert.equal(ticket.photo,undefined);
+  assert.equal(ticket.owner,undefined);
+}
+test('only the originating web resident can confirm after evidence and head review',async()=>{
+  const {session,complaint}=await newWeb();
+  await complete(complaint);
+  const [q]=(await webInbox([session])).questions;
+  assert.equal(q.phase,'verify');
+  assert.equal((await webInbox([randomUUID()],q.code,'fixed')).accepted,false);
+  assert.equal((await webInbox([session],q.code,'fixed')).accepted,true);
+  assert.equal((await webInbox([session],q.code,'fixed')).accepted,false);
+  assert.equal((await complaintUpdate(complaint)).status,'Resolved');
+});
+test('negative confirmation asks why, escalates the site issue and cannot be replayed',async()=>{
+  const {session,complaint}=await newWeb();
+  await complete(complaint);
+  const [q]=(await webInbox([session])).questions;
+  const [reason]=(await webInbox([session],q.code,'no')).questions;
+  assert.equal(reason.phase,'reason');
+  assert.equal((await webInbox([session],q.code,'fixed')).accepted,false);
+  await webInbox([session],reason.code,'absent');
+  const item=(await visit('head')).cases.find(c=>c.id===complaint);
+  assert.equal(item.status,'Disputed');
+  assert.equal(item.feedback,'No officer visited');
+  assert.ok(item.alert);
+});
+test('overdue work prompts the resident and unanswered notifications stop at five',async()=>{
+  const {session,complaint,due}=await newWeb();
+  assert.equal((await webInbox([session],null,null,due-1)).questions.length,0);
+  for(let i=0;i<5;i++) {
+    const now=due+day*i;
+    const [q]=(await webInbox([session],null,null,now)).questions;
+    assert.equal(q.phase,'progress');
+    assert.equal(q.count,i+1);
+    assert.equal((await webInbox([session],null,null,now+10)).questions[0].count,i+1);
+  }
+  assert.notEqual((await complaintUpdate(complaint)).status,'Not confirmed');
+  assert.equal((await webInbox([session],null,null,due+day*5)).questions.length,0);
+  assert.equal((await complaintUpdate(complaint)).status,'Not confirmed');
+});
+test('Telegram follow-ups retry failures, enforce private binding and stop after five sends',async()=>{
+  const session='telegram:10203';
+  const turn=text=>sendTurn(session,randomUUID(),text);
+  for (const text of ['English','/report','Tap does not work','Govind Nagar','Three days','Submit complaint']) await turn(text);
+  const {rows:[row]}=await store.query("SELECT data FROM pramaan_complaints WHERE data->>'contact'=$1",[session]);
+  const due=Date.parse(row.data.dueAt);
+  const run=(send,now)=>runFollowups(send,now,10,row.data.id);
+  assert.equal((await run(()=>{throw new Error('offline');},due)).failed,1);
+  const prompts=[];
+  const deliver=(target,prompt)=>{assert.equal(target,session);prompts.push(prompt);};
+  for(let i=0;i<7;i++) {
+    await run(deliver,due+i*day);
+    await run(deliver,due+i*day);
+  }
+  assert.equal(prompts.length,5);
+  assert.equal((await complaintUpdate(row.data.id)).status,'Not confirmed');
+  assert.match((await telegramFeedback(session,prompts[0].choices[0])).text,/no longer active/);
+  assert.equal((await serveApi(new Request('http://localhost/api/followups'))).status,401);
+});
+test('Telegram completion rejects another chat and accepts the intended resident exactly once',async()=>{
+  const session='telegram:40201';
+  for(const text of ['English','/report','The drinking water tap is broken','Govind Nagar','Three days','Submit complaint'])
+    await sendTurn(session,randomUUID(),text);
+  const {rows:[row]}=await store.query("SELECT data FROM pramaan_complaints WHERE data->>'contact'=$1",[session]);
+  const complaint=row.data.id;
+  await complete(complaint);
+  let question;
+  await runFollowups((target,prompt)=>{assert.equal(target,session);question=prompt;},Date.now(),1,complaint);
+  assert.match(question.text,/issue fixed/);
+  assert.match((await telegramFeedback('telegram:40202',question.choices[0])).text,/no longer active/);
+  assert.equal((await complaintUpdate(complaint)).status,'Awaiting confirmation');
+  assert.match((await telegramFeedback(session,question.choices[0])).text,/recorded/);
+  assert.equal((await complaintUpdate(complaint)).status,'Resolved');
+  assert.match((await telegramFeedback(session,question.choices[1])).text,/no longer active/);
+});
+test('workload balancing uses department, active officers, weights and stable ownership',async()=>{
+  const {distribute,priorityOf,orderCases}=await import('../server/assignment.mjs');
+  const roster=['a','b','c','d'].map((id,i)=>({id,hash:id,desk:i===2?power:water,active:i!==3}));
+  const data={desk:'Urban drinking water',status:'In progress',priority:'routine'};
+  const rows=[{id:'critical',data:{...data,priority:'emergency'},officer:'a'},
+    {id:'routine',data,officer:'b'}, {id:'new',data}, {id:'moved',data:{...data,desk:'Urban electricity'},officer:'a'}];
+  const result=distribute(rows,roster);
+  assert.deepEqual(Object.fromEntries(result.changes),{new:'b',moved:'c'});
+  assert.deepEqual(result.officers.map(o=>o.load),[4,2,1]);
+  assert.equal(priorityOf({...data,dueAt:new Date(0).toISOString()},day),'time-sensitive');
+  assert.equal(priorityOf({...data,dueAt:new Date(0).toISOString()},day*2),'urgent');
+  assert.equal(orderCases([{...data,id:'waiting',status:'Awaiting confirmation',priority:'emergency'},{...data,id:'next'}])[0].id,'next');
+});
+test('repeated lookups cannot promote a case, only an authorized request and head decision can',async()=>{
+  const {requestPriority}=await import('../server/complaints.mjs');
+  const session=randomUUID();
+  const turn=(msg,action)=>sendTurn('web:'+session,randomUUID(),msg,action);
+  await turn('','report');await turn('Tap leaks slowly');await turn('Govind Nagar');
+  const {ticket}=await turn('','submit');
+  for(let i=0;i<5;i++) assert.equal((await complaintUpdate(ticket.id)).urgency,'routine');
+  const reason='Whole locality is now without drinking water';
+  assert.match((await requestPriority(ticket.id,reason,['web:'+randomUUID()])).text,/original/);
+  assert.match((await requestPriority(ticket.id,reason,['web:'+session])).text,/Sent/);
+  assert.match((await requestPriority(ticket.id,reason,['web:'+session])).text,/already pending/);
+  assert.equal((await complaintUpdate(ticket.id)).urgency,'routine');
+  const r=(await visit('head')).requests.find(r=>r.complaint===ticket.id);
+  assert.equal(r.proposed,'urgent');
+  await approveStatus(ticket.id,r.id);
+  assert.equal((await complaintUpdate(ticket.id)).urgency,'urgent');
+  assert.equal((await complaintUpdate(ticket.id)).review,'approved');
+});
+test('Hindi handpump flow collects a landmark once, preserves corrections and honours refusal',async()=>{
+  const session='telegram:79990';
+  const turn=text=>sendTurn(session,randomUUID(),text);
+  const statement='दबौली में हमारा इकलौता हैंडपंप एक हफ्ते से खराब है। हमें पानी लेने एक किलोमीटर जाना पड़ रहा है।';
+  assert.match((await turn(statement)).text,/निशान/);
+  assert.match((await turn(statement)).text,/निशान/);
+  assert.match((await turn('पता नहीं')).text,/शिकायत दर्ज करें/);
+  assert.match((await turn('अभी शिकायत दर्ज मत कीजिए।')).text,/रद्द/);
+  assert.doesNotMatch((await turn('शिकायत दर्ज करें')).text,/PRM-[A-F0-9]{16}/);
+  assert.match((await turn('मुझे पहले से दर्ज शिकायत का अपडेट चाहिए')).text,/नंबर/);
+  assert.match((await turn('01234567')).text,/Track complaint/);
+});
