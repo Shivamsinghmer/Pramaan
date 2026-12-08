@@ -1,0 +1,53 @@
+.va-card {
+  --stage-bg:var(--tint); --stage-fg:var(--ink); --stage-muted:var(--muted); --stage-border:var(--line);
+  --stage-surface:var(--surface); --stage-accent:var(--accent); --stage-on-accent:var(--on-accent);
+  --bubble:color-mix(in srgb,var(--stage-fg) 6%,var(--stage-surface));
+  --stream-fade:350ms; --stream-blur:1px; --stream-ease:var(--ease-out);
+  --text-swap-dur:150ms; --text-swap-ease:ease-in-out; --text-swap-translate-y:4px; --text-swap-blur:2px;
+  --float-dur:4000ms; --float-distance:3px; --wave-dur:900ms; --wave-min:.35;
+  --press-dur:150ms; --press-scale:.95; --ease-smooth-out:var(--ease-out);
+  display:grid; width:min(360px,100%); min-height:340px; border-radius:24px; background:var(--stage-surface);
+  box-shadow:var(--scene-shadow); color:var(--stage-fg); text-align:left;
+}
+.va-beam {margin:-1px;border-radius:25px}
+.va-content {position:relative;z-index:5;min-height:342px;height:100%;display:flex;flex-direction:column}
+.va-top {display:flex;gap:10px;align-items:center;margin:0 18px;padding:16px 0;border-bottom:1px solid var(--stage-border)}
+.va-top strong,.va-top small {display:block}
+.va-top strong {font-size:16px;line-height:22px;font-weight:650}
+.va-top small,.va-caption {font-size:12px;line-height:16px;color:var(--stage-muted)}
+.va-top .sample-label {margin-left:auto;background:var(--stage-bg);color:var(--stage-accent)}
+.va-body {padding:24px 24px 10px;display:grid;gap:16px;font-size:14px;line-height:20px}
+.va-bubble-row {padding-left:8px;animation:va-float var(--float-dur) ease-in-out infinite}
+@keyframes va-float {50% {transform:translateY(calc(-1 * var(--float-distance)))}}
+.va-bubble {position:relative;display:inline-block;max-width:240px;background:var(--bubble);border-radius:18px;padding:8px 12px}
+.va-bubble span {position:relative;z-index:1}
+.va-bubble::before,.va-bubble::after {content:"";position:absolute;bottom:0;height:20px}
+.va-bubble::before {left:-7px;width:20px;border-bottom-right-radius:16px 14px;background:var(--bubble)}
+.va-bubble::after {left:-26px;width:26px;border-bottom-right-radius:10px;background:var(--stage-surface)}
+.va-transcript {padding-left:32px;text-align:right;text-wrap:pretty}
+.va-transcript span span {opacity:0;filter:blur(var(--stream-blur));transition:opacity var(--stream-fade) var(--stream-ease),filter var(--stream-fade) var(--stream-ease)}
+.va-transcript span .is-in {opacity:1;filter:blur(0)}
+.va-bottom {margin-top:auto;padding:0 24px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.va-caption span {display:inline-block}
+.va-enter {animation:va-enter var(--text-swap-dur) var(--text-swap-ease) both}
+.va-exit {animation:va-exit var(--text-swap-dur) var(--text-swap-ease) both}
+@keyframes va-enter {from {opacity:0;transform:translateY(var(--text-swap-translate-y));filter:blur(var(--text-swap-blur))}}
+@keyframes va-exit {to {opacity:0;transform:translateY(calc(-1 * var(--text-swap-translate-y)));filter:blur(var(--text-swap-blur))}}
+.va-card .va-mic {width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:rgb(255 255 255/.4);box-shadow:0 1px 3px #0001,inset 0 0 0 1px #0001,inset 0 -1px #0001;color:var(--stage-fg);transition:transform var(--press-dur) var(--ease-smooth-out)}
+.va-card .va-mic[aria-pressed=true] {color:var(--stage-on-accent);background:var(--stage-accent)}
+.va-card .va-mic:active:not(:disabled) {transform:scale(var(--press-scale))}
+.va-mic:focus-visible {outline:2px solid var(--stage-accent);outline-offset:3px}
+@media(hover:hover) and (pointer:fine){.va-mic:hover {background-image:linear-gradient(#00000005,#00000005)}}
+.va-wave {display:flex;align-items:center;gap:2px;height:20px}
+.va-wave i {height:6px;width:2px;border-radius:1px;background:currentColor;transform-origin:center;--shift:0}
+.va-wave i:nth-child(2) {height:12px;--shift:-.3}
+.va-wave i:nth-child(3) {height:18px;--shift:-.6}
+.va-wave i:nth-child(4) {height:12px;--shift:-.15}
+.va-wave i:nth-child(5) {--shift:-.45}
+.va-mic[aria-pressed=true] i {animation:va-wave var(--wave-dur) ease-in-out calc(var(--wave-dur) * var(--shift)) infinite}
+@keyframes va-wave {50% {transform:scaleY(var(--wave-min))}}
+@media(prefers-reduced-motion:reduce) {
+  .va-bubble-row,.va-mic[aria-pressed=true] i,.va-caption span {animation:none!important}
+  .va-card .va-mic,.va-transcript span span {transition:none!important;filter:none!important}
+  .va-card .va-mic:active:not(:disabled) {transform:none}
+}

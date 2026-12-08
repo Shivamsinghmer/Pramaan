@@ -1,6 +1,8 @@
 'use client';
+import { useState } from 'react';
+import VoiceAssistantCard from './voice-assistant';
 import { Button, Disclosure, DisclosureGroup, DisclosurePanel, Heading } from 'react-aria-components';
-import { Check, ChevronDown, MapPin, MessagesSquare, UserRoundCheck } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Droplets, MapPin, Phone, RotateCcw, Search, Send } from 'lucide-react';
 
 export function Mark({size=38}) {
   return <span className="mark" style={{width:size,height:size}} aria-hidden="true"><img src="/icon.svg" width={size} height={size} alt="" /></span>;
@@ -43,28 +45,64 @@ export function StatusTracker({status}) {
 }
 
 const steps = [
-  [MessagesSquare,'Tell us what happened','Describe the issue and its location in chat, on a call or through Telegram.'],
-  [UserRoundCheck,'Review and submit','Check the details before you confirm. Pramaan routes your report to the right desk.'],
-  [MapPin,'Track the work','Save your reference to check progress and confirm whether the issue is fixed.'],
+  ['Describe the issue','Speak in Hindi or English, or type what happened and where. Review the details before you submit.'],
+  ['Track the repair','Keep your reference handy to check the assigned department, latest update and expected completion date.'],
+  ['Confirm the result','When the officer reports the work complete, tell Pramaan if the problem is fixed or still needs attention.'],
 ];
 
-export function HowItWorks({onTrack}) {
-  return <section id="how-it-works" className="how content" aria-labelledby="how-title">
-    <h2 id="how-title">How it works</h2>
-    <div className="steps">{steps.map(([Icon,title,body],i)=><article key={title}>
-      <div className="step-icon"><Icon size={24} strokeWidth={1.8}/></div>
-      <h3>{title}</h3><p>{body}</p>
-    </article>)}</div>
-    <div className="sample-stage">
-      <div><span className="eyebrow">COMPLAINT TRACKING</span><h2>Follow every update</h2><p>See the latest status, the desk handling your complaint and the estimated completion date.</p>
-      <button type="button" className="primary" onClick={onTrack}>Track a complaint</button></div>
-      <div className="preview-art" aria-label="Example complaint in progress">
-        <div className="example-ticket">
-          <div className="example-title"><span>Sample complaint</span><span>In progress</span></div>
-          <strong>Drinking water</strong><p><MapPin size={14}/>Govind Nagar</p>
-          <StatusTracker status="In progress"/>
-        </div>
+function RepairScene() {
+  return <div className="repair-scene">
+    <div className="repair-sheet">
+      <div className="scene-line"><span className="water-icon"><Droplets size={22}/></span>
+        <div><strong>Handpump repair</strong><small><MapPin size={13}/>Govind Nagar market</small></div>
       </div>
+      <div className="sample-desk">Water supply department</div>
+      <ol className="repair-log">
+        <li><Check size={13}/>Complaint filed<time>8 Dec</time></li>
+        <li><Check size={13}/>Site visited<time>9 Dec</time></li>
+        <li>Repair in progress<time>10 Dec</time></li>
+      </ol>
+    </div>
+    <div className="repair-note"><span>Expected completion</span><strong>12 December</strong></div>
+  </div>;
+}
+
+function FollowUpScene() {
+  const [answer, setAnswer] = useState('');
+  return <div className="follow-scene">
+    <div className="scene-line"><TelegramIcon/><strong>Pramaan</strong><small>Telegram</small></div>
+    <p>The officer marked the handpump repaired. Is water flowing again at Govind Nagar market?</p>
+    {answer ? <div className="sample-answer" role="status">
+      <b>{answer === 'yes' ? 'Yes, it’s fixed' : 'Still not working'}</b>
+      <p>{answer === 'yes' ? 'Thanks for confirming. This sample case is now resolved.' : 'What’s still wrong? Tell us whether the officer visited so the district head can review it.'}</p>
+      <button onClick={()=>setAnswer('')}><RotateCcw size={14}/>Try again</button>
+    </div> : <div className="sample-choices">
+      <button onClick={()=>setAnswer('yes')}>Yes, it’s fixed</button>
+      <button onClick={()=>setAnswer('no')}>Still not working</button>
+    </div>}
+  </div>;
+}
+
+export function HowItWorks({onTrack,onCall,onMessage}) {
+  const [step, setStep] = useState(0);
+  const [action,label,Icon] = [[onCall,'Start a voice call',Phone],[onTrack,'Check my complaint',Search],[onMessage,'Open Telegram guide',Send]][step];
+  return <section id="how-it-works" className="how content" aria-labelledby="how-title">
+    <div className="walkthrough">
+      <div className="eyebrow">How it works</div>
+      <h2 id="how-title">From report to repair</h2>
+      <div className="walk-steps" role="group" aria-label="Sample complaint stages">
+        {steps.map(([title,body],i)=><button key={title} aria-controls="case-example" aria-pressed={step===i} onClick={()=>setStep(i)}>
+          <span className="step-num">0{i+1}</span><span><strong>{title}</strong>{step===i && <span className="step-description">{body}</span>}</span>
+          <ArrowRight size={17}/>
+        </button>)}
+      </div>
+      <button className="primary walk-action" onClick={action}><Icon size={16}/>{label}</button>
+    </div>
+    <div className="case-stage" id="case-example" data-step={step} role="region" aria-label={steps[step][0]+' example'}>
+      <div className="stage-art" key={step}>
+        {step===0 ? <VoiceAssistantCard/> : step===1 ? <RepairScene/> : <FollowUpScene/>}
+      </div>
+      <span className="stage-caption">{['Sample voice report · Microphone off','Example timeline · Dates are illustrative','Sample follow-up · Replies stay on this page'][step]}</span>
     </div>
   </section>;
 }
@@ -79,7 +117,10 @@ export function Questions({onMessage,onHelp}) {
     ['What if the work is still incomplete?', 'When you receive a follow-up, choose the option that says the issue is still open and tell us what remains. The district head can review your feedback.'],
     ['Can I use Pramaan in an emergency?', 'Pramaan is a civic complaint prototype and cannot dispatch emergency responders. For immediate danger, call 112 when it is safe to do so.'],
   ];
-  return <section className="faq content" id="faq" aria-labelledby="faq-title"><h2 id="faq-title">Frequently asked questions</h2>
+  return <section className="faq content" id="faq" aria-labelledby="faq-title"><div className="faq-copy"><div className="eyebrow">Help centre</div>
+      <h2 id="faq-title">Filing a complaint</h2>
+      <p>Find out what you can report, how to track it and what to do if the issue continues.</p>
+      <button className="inline-link" onClick={onHelp}>Ask Pramaan <ArrowRight size={16}/></button></div>
     <DisclosureGroup className="questions">{faqs.map(([title,answer])=>
       <Disclosure key={title} id={title} className="question">
         <Heading level={3}><Button slot="trigger">{title}<ChevronDown size={19} aria-hidden/></Button></Heading>

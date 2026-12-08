@@ -1,7 +1,6 @@
 'use client';
 
-import { BorderBeam } from 'border-beam';
-import { useMotionPaused } from './use-motion-paused';
+import { useComposerReveal } from './use-composer-reveal';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp, ArrowUpRight, AudioLines, Check, CircleHelp, ClipboardList, ExternalLink, MapPin,
@@ -83,6 +82,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
   const [failed, setFailed] = useState(null);
   const [listening, setListening] = useState(false);
   const [speechNotice, setSpeechNotice] = useState('');
+  const composer = useComposerReveal(channel === 'web');
   const activeRequest = useRef(null);
   const transcript = useRef(null);
   const input = useRef(null);
@@ -208,7 +208,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       {failed && <div className="form-error" role="alert">The response didn’t arrive. <button onClick={() => deliver(failed, true)}>Retry message</button></div>}
       {speechNotice && <div className="form-error" role="status">{speechNotice}</div>}
       {/* Spectrum UI Prompt Composer with channel actions and a private PIN field. */}
-      <form className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
+      <form ref={composer} data-reveal-pending={channel === 'web' || undefined} className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
         <div className="composer-input">
           {requestsPin ? <input ref={input} type="password" name="tracking-pin" aria-label="Tracking PIN"
             placeholder="Enter your eight-digit PIN" autoComplete="off" inputMode="numeric" maxLength={8} value={draft}
@@ -322,14 +322,6 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
   </dialog>;
 }
 
-function AssistantBadge() {
-  const paused = useMotionPaused();
-  return <BorderBeam className="assistant-beam" size="md" colorVariant="colorful" strength={0.7}
-    theme="light" active={!paused} borderRadius={999}>
-    <p className="assistant-badge"><Sparkles size={15} aria-hidden="true"/>AI civic assistant</p>
-  </BorderBeam>;
-}
-
 export default function Pramaan() {
   const [menu,setMenu] = useState(false);
   const [mode, setMode] = useState('');
@@ -365,9 +357,9 @@ export default function Pramaan() {
         <div className="city" aria-hidden="true"/>
         <div className="hero-inner content">
           <div className="hero-copy">
-            <AssistantBadge/>
-            <h1 id="hero-title">How can we <em>help you?</em></h1>
-            <p className="hero-description">Report a civic issue or track an existing complaint with Pramaan.</p>
+            <p className="assistant-badge"><Sparkles size={15} aria-hidden="true"/>AI civic assistant</p>
+            <h1 id="hero-title">Report a <em>civic issue</em></h1>
+            <p className="hero-description">File a complaint in Kanpur Nagar or track its progress by chat, voice or Telegram.</p>
           </div>
           <div className="hero-chat" id="track-complaint" ref={webChat}>
             <Conversation command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
@@ -375,10 +367,14 @@ export default function Pramaan() {
           </div>
         </div>
       </section>
-      <HowItWorks onTrack={()=>startWebTask(shortcuts[1])}/>
+      <HowItWorks onMessage={()=>setMode('messaging')} onCall={()=>setMode('call')} onTrack={()=>startWebTask(shortcuts[1])}/>
       <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
     </main>
-    <footer className="site-footer"><div className="content"><Brand/><span><ShieldCheck size={16}/>Civic assistant prototype · Kanpur Nagar</span><a href="/staff">Officer login <ArrowUpRight size={14}/></a></div></footer>
+    <footer className="site-footer"><div className="content">
+      <div><Brand/><p>Civic assistant prototype for Kanpur Nagar</p></div>
+      <nav aria-label="Footer"><a href="#top">Report an issue</a><a href="#how-it-works">How it works</a><a href="#faq">FAQs</a>
+        <a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
+    </div></footer>
     {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
   </div>;
 }
