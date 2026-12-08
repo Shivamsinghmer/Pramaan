@@ -10,6 +10,8 @@ delete process.env.DATABASE_URL;
 const dir=await mkdtemp(join(tmpdir(),'pramaan-photos-'));
 process.env.PRAMAAN_DATA_DIR=dir;
 process.env.TELEGRAM_BOT_TOKEN='10000:fake_test_token_for_local_verification';
+process.env.VERCEL_PROJECT_PRODUCTION_URL='pramaan.invalid';
+process.env.PRAMAAN_CALLBACK_KEY=randomBytes(32).toString('hex');
 const keys={};
 process.env.PRAMAAN_STAFF=JSON.stringify(['head','city-water','city-power'].map(desk=>{
   keys[desk]=randomBytes(32).toString('hex');
@@ -55,7 +57,7 @@ test('bad formats, blank frames, size and visible private text are rejected',asy
   assert.ok(privatePhotoText('मोबाइल ९८७६५ ४३२१०'));
   await assert.rejects(scanPhoto(await snapshot('Mobile 9876543210')),/private details/);
 });
-test('review-only attachment, idempotent retry and private staff-only access',async()=>{
+test('attachment requires a draft or explicit start, idempotent retry and private staff-only access',async()=>{
   const file=await snapshot('HANDPUMP');
   await attach(randomUUID(),file,409);
   const session=await draft(), request=randomUUID();
@@ -76,6 +78,81 @@ test('review-only attachment, idempotent retry and private staff-only access',as
   assert.equal(meta.exif,undefined);
   assert.ok((await api('staff',{action:'load'},200,'city-water')).cases.find(c=>c.id===complaint).hasPhoto);
   assert.equal((await store.query('SELECT * FROM pramaan_draft_photos')).rows.length,0);
+});
+test('web photo from first turn survives language selection, replacement, review and filing',async()=>{
+  const session=randomUUID();
+  const first=await snapshot('HANDPUMP');
+  const submit=body=>api('chat',{session,language:'bho',requestId:randomUUID(),...body});
+  const begin=await api('chat/photo',{session,language:'bho',begin:true,requestId:randomUUID(),photo:first.toString('base64')});
+  assert.equal(begin.photo,true);
+  const prompt=await submit({action:'report'});
+  assert.ok(prompt.photo);
+  assert.match(prompt.text,/भइल बा/);
+  const location=await submit({message:'हैंडपंप खराब है'});
+  assert.match(location.text,/कहाँ भइल/);
+  await attach(session,Buffer.from('bad input'),422);
+  await attach(session,await snapshot('PUBLIC WATER'));
+  let reply=await submit({message:'गोविंद नगर'});
+  for(const message of ['स्कूल के पास','कल से','सभी घर प्रभावित हैं']){
+    assert.equal(reply.photo,true);
+    reply=await submit({message});
+  }
+  assert.ok(reply.actions.includes('submit'));
+  assert.ok(reply.photo);
+  const {ticket,text}=await submit({action:'submit'});
+  assert.match(text,/फ़ोटो संलग्न/);
+  assert.ok((await api('staff',{action:'report-photo',complaint:ticket.id},200,'city-water')).photo);
+  const reference=ticket.id,phone='9876543210';
+  const callback={session,reference,phone,consent:true};
+  await api('chat/callback',{...callback,phone:'123'},400);
+  await api('chat/callback',{...callback,consent:false},400);
+  await api('chat/callback',{...callback,session:randomUUID()},403);
+  assert.deepEqual(await api('chat/callback',callback),{saved:true});
+  const reveal={action:'callback',complaint:reference};
+  await api('staff',reveal,404,'city-power');
+  assert.equal((await api('staff',reveal,200,'city-water')).phone,'+91'+phone);
+  assert.ok(!JSON.stringify(await api('staff',{action:'load'},200,'head')).includes(phone));
+  assert.ok(!JSON.stringify((await store.query('SELECT data FROM pramaan_complaints WHERE id=$1',[reference])).rows).includes(phone));
+  await api('chat/callback',{...callback,phone:null,consent:false});
+  await api('staff',reveal,404,'head');
+  await api('telegram/receipt-link',{session:randomUUID(),reference},403);
+  const {url}=await api('telegram/receipt-link',{session,reference});
+  const start='/start '+new URL(url).searchParams.get('start');
+  const redeem=id=>telegramResponse({update_id:id,message:{chat:{type:'private',id:8822},text:start}});
+  assert.ok((await redeem(30)).text.includes(reference));
+  assert.ok(!(await redeem(31)).text.includes(reference));
+});
+test('all chat languages persist and tracking never accepts draft photos',async()=>{
+  const {languages}=await import('../shared/chat-languages.mjs');
+  const prompts=new Set();
+  for(const [language] of languages){
+    const session=randomUUID();
+    const reply=await api('chat',{session,requestId:randomUUID(),language,action:'report'});
+    prompts.add(reply.text);
+    const followup=await chat(session,'The pipe leaks');
+    assert.equal(followup.question,'location');
+    if(language!=='en')assert.doesNotMatch(followup.text,/Where did/);
+    await chat(session,'','track');
+    await api('chat/photo',{session,requestId:randomUUID(),begin:true,photo:'YWJj'},409);
+  }
+  assert.equal(prompts.size,8);
+  await api('chat',{session:randomUUID(),requestId:randomUUID(),language:'bogus',action:'report'},400);
+});
+test('Telegram callbacks accept the sender’s shared contact only once after a confirmed filing',async()=>{
+  const id=9928;
+  let seq=0;
+  const turn=data=>telegramResponse({update_id:++seq,message:{chat:{type:'private',id},from:{id},...data}});
+  for(const text of ['English','/report','The water tap is broken','Govind Nagar','skip','skip','skip'])await turn({text});
+  const receipt=await turn({text:'/submit'});
+  assert.ok(receipt.reply_markup.keyboard.flat().some(item=>item.request_contact));
+  const complaint=receipt.text.match(/PRM-[A-F0-9]{16}/)[0];
+  const contact={phone_number:'919876543210',user_id:id};
+  const reveal={action:'callback',complaint};
+  await turn({contact:{...contact,user_id:1}});
+  await api('staff',reveal,404,'head');
+  assert.match((await turn({contact})).text,/Callback number saved/);
+  assert.equal((await api('staff',reveal,200,'head')).phone,'+919876543210');
+  assert.match((await turn({contact})).text,/No active/);
 });
 test('removal, cancellation, expiry and restricted cases protect resident photos',async()=>{
   const file=await snapshot('PUBLIC TAP');

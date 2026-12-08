@@ -1,3 +1,5 @@
+import {saveCallback} from './callback-contact.mjs';
+import {validLanguage} from '../shared/chat-languages.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { complaintUpdate, registerComplaint, requestPriority, sendTurn, voiceDigits, voiceFilingSaved } from './complaints.mjs';
 import { createVoiceSession, voiceAgent } from './sarvam.mjs';
@@ -145,25 +147,33 @@ export async function serveApi(request) {
       const { status, data } = await createVoiceSession(url, Object.fromEntries(request.headers));
       return json(status, data);
     }
+    if (method==='POST' && pathname==='/api/chat/callback') {
+      const site=request.headers.get('sec-fetch-site');
+      if(site&&site!=='same-origin')throw fail(403,'Open the complaint on Pramaan.');
+      const {session,reference,phone,consent}=await getBody(request,1024);
+      if(typeof session!=='string'||!uuid.test(session)||typeof reference!=='string'||!/^(?:PRM-[A-F0-9]{16}|\d{8})$/.test(reference)
+        || (phone===null?consent!==false:typeof phone!=='string'||consent!==true))throw fail(400,'Check the callback request.');
+      return json(200,await saveCallback(session,reference,phone));
+    }
     if (method === 'POST' && pathname === '/api/chat/photo') {
       const site=request.headers.get('sec-fetch-site');
       if (site && site!=='same-origin') throw fail(403,'Open Pramaan to attach a photo.');
-      const {session,requestId,photo}=await getBody(request,2800000);
-      if (typeof session!=='string' || !uuid.test(session) || typeof requestId!=='string' || !uuid.test(requestId) ||
+      const {session,requestId,photo,begin=false,language}=await getBody(request,2800000);
+      if (typeof begin!=='boolean'|| (language!==undefined&&!validLanguage(language)) || typeof session!=='string' || !uuid.test(session) || typeof requestId!=='string' || !uuid.test(requestId) ||
           (photo!==null && (typeof photo!=='string' || !/^[A-Za-z0-9+/]+=*$/.test(photo)))) throw fail(400,'Invalid photo request.');
       return json(200,await sendTurn('web:'+session,requestId,'',photo===null?'remove-photo':'photo',
-        {photo:photo===null?null:Buffer.from(photo,'base64')}));
+        {photo:photo===null?null:Buffer.from(photo,'base64'),begin,language}));
     }
     if (method === 'POST' && pathname === '/api/chat') {
-      const { session, requestId, message = '', action = '', voicePin } = await getBody(request);
+      const { session, requestId, message = '', action = '', voicePin, language } = await getBody(request);
       const hasPin = voicePin !== undefined;
-      if (typeof session !== 'string' || !uuid.test(session) || typeof requestId !== 'string' || !uuid.test(requestId) ||
+      if ((language!==undefined&&!validLanguage(language)) || typeof session !== 'string' || !uuid.test(session) || typeof requestId !== 'string' || !uuid.test(requestId) ||
         typeof message !== 'string' || message.length > 1500 || (!hasPin && !message.trim() && !action) ||
         (hasPin && (typeof voicePin !== 'string' || !voiceDigits.test(voicePin) || message || action)) ||
         !['', 'report', 'track', 'help', 'submit', 'cancel'].includes(action)) {
         throw fail(400, 'Invalid message or conversation.');
       }
-      return json(200, await sendTurn('web:' + session, requestId, message, action, { voicePin }));
+      return json(200, await sendTurn('web:' + session, requestId, message, action, { voicePin,language }));
     }
     if (method === 'POST' && pathname === '/api/telegram') return await telegramReply(request);
     if (method === 'POST' && pathname === '/api/telegram/receipt-link') {
@@ -171,7 +181,7 @@ export async function serveApi(request) {
       const site = request.headers.get('sec-fetch-site');
       if (site && site !== 'same-origin') throw fail(403, 'Open Pramaan to get your receipt.');
       const { session, reference } = await getBody(request);
-      if (typeof session !== 'string' || !uuid.test(session) || typeof reference !== 'string' || !voiceDigits.test(reference)) {
+      if (typeof session !== 'string' || !uuid.test(session) || typeof reference !== 'string' || !/^(?:PRM-[A-F0-9]{16}|\d{8})$/.test(reference)) {
         throw fail(400, 'Invalid complaint receipt request.');
       }
       const payload = await issueTelegramReceipt('web:' + session, reference);

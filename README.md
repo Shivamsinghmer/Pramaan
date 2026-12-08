@@ -8,7 +8,9 @@ Run `npm run eval:up` for 100 grievance scenarios in seven language varieties. S
 
 ## Optional resident photos
 
-At the review step in web chat, choose **Add a photo**. In a private Telegram conversation, send the photo without a caption at the same step. Send `/removephoto` to remove it. One JPEG, PNG or WebP up to 2 MB and 25 megapixels can accompany a complaint. A photo never counts as filing consent.
+Choose **Attach photo** in the web composer before describing a complaint or during intake. In private Telegram chat, send a photo without a caption at review. Send `/removephoto` to remove it. One JPEG, PNG or WebP up to 2 MB and 25 megapixels can accompany a complaint. A photo never counts as filing consent.
+
+After filing, residents can request a callback. Web users can add or remove an Indian mobile number on their own receipt. Voice callers can verify the tracking number and PIN in web chat to do the same. Telegram offers private contact sharing for ten minutes after submission and checks the sender ID. Web numbers are format-checked, with no OTP verification. Only the assigned officer and head can reveal the number, with restricted cases limited to the head. The server derives a separate AES-GCM key from `PRAMAAN_CALLBACK_KEY` or the existing tracking key. Preserve this secret across deployments. Telegram receipts require a linked chat. No SMS is sent.
 
 The Node server decodes and re-encodes the image without metadata. It checks exposure and contrast and uses packaged English and Hindi Tesseract data to look for personal text. This screening can miss private details. Keep faces, documents and account information out of the picture. It does not verify the scene or decide priority. The original bytes and extracted text are not saved.
 

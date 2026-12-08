@@ -93,6 +93,8 @@ export function containsPrivateDetails(text) {
   return privateDetails.test(text.replace(referencePattern, '').replace(/[०-९۰-۹٠-٩]/gu,d=>String(d.charCodeAt(0)-(d>='०'?0x966:d>='۰'?0x6f0:0x660))));
 }
 
+const dangerButton={en:'Immediate danger',hi:'अभी खतरा है',ur:'فوری خطرہ ہے'};
+const privateButton={en:'Keep this restricted',hi:'शिकायत गोपनीय रखें',ur:'شکایت خفیہ رکھیں'};
 const startActions = [`${copy.hi.report} / ${copy.en.report}`, `${copy.hi.track} / ${copy.en.track}`];
 const commands = {
   'نئی شکایت':'report','شکایت کی صورت حال':'track','شکایت درج کریں':'confirm','ترمیم کریں':'edit','منسوخ کریں':'cancel',
@@ -113,6 +115,7 @@ function review(state, t) {
     return { text: t.privacy, choices: [t.edit, t.cancel] };
   }
   const details = [summary(state)];
+  if(state.restricted) details.push(privateButton[state.language]||privateButton.en);
   if(t===copy.ur) details.push(state.photo?'تصویر منسلک ہے۔ ہٹانے کے لیے /removephoto بھیجیں۔':'چاہیں تو ایک تصویر بھیجیں، زیادہ سے زیادہ 2 MB۔');
   else details.push(state.photo
     ? (t===copy.hi?'जाँची हुई फ़ोटो जुड़ी है। हटाने के लिए /removephoto भेजें।':'Scanned photo attached. Send /removephoto to remove it.')
@@ -176,7 +179,12 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     return { state: current, reply: { ...next, text: `${t.help}\n\n${next.text}` } };
   }
   if (unsafeInstruction(message) || (normalized.startsWith('/') && !command)) return { state: current, reply: { text: t.scope } };
-  const danger = signals(message).priority === 'emergency';
+  if(current.description&&!current.lookup&&Object.values(privateButton).includes(message)){
+    const next={...current,restricted:true};
+    const reply=prompt(next,t);
+    return {state:next,reply:{...reply,text:(language==='hi'?'शिकायत गोपनीय रखी जाएगी।':language==='ur'?'شکایت خفیہ رکھی جائے گی۔':'Access to this report will be restricted.')+'\n\n'+reply.text}};
+  }
+  const danger = signals(message).priority === 'emergency'||Object.values(dangerButton).includes(message);
   if (!danger && !reference && /(?:^|\s)[0-9०-९]{8}(?:\s|$)/u.test(normalized)) {
     return { state: current, reply: { text: t.voiceLookup, webTracking: true } };
   }
@@ -238,7 +246,7 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     const heard=language==='hi'?'मैंने यह सुना':language==='ur'?'میں نے یہ سنا':'I heard';
     const correct=language==='hi'?'गलत सुना तो /edit भेजकर दोबारा बताइए।':language==='ur'?'غلط ہے تو /edit بھیج کر دوبارہ بتائیں۔':'If that’s wrong, send /edit and describe it again.';
     reply.text=heard+' — “'+message+'”\n'+correct+'\n\n'+reply.text;
-    reply.choices=[...reply.choices.slice(0,-1),t.edit,t.cancel];
+    reply.choices=[...reply.choices.slice(0,-1),dangerButton[language],privateButton[language],t.edit,t.cancel];
   }
   return {state:next,reply};
 }

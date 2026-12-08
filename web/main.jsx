@@ -1,13 +1,14 @@
 'use client';
 
 import { ThemeToggle } from './theme-toggle';
-import Heritage from './heritage';
+import {LanguagePicker, CallbackNumber} from './chat-options';
+import {languages, chatControls, speechLocale} from '../shared/chat-languages.mjs';
 import OrbitalCards from '../components/velox/orbital-cards/OrbitalCards';
 import { useComposerReveal } from './use-composer-reveal';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp, ArrowUpRight, Check, ChatQuestion, ClipboardList, Copy, FileSearch, IconSwap, ExternalLink, MapPin,
-  Menu, MessagesSquare, Mic, Languages, Phone, PhoneOff, UserLock, X, SquarePen, RotateCcw, ImageAdd,
+  ChevronDown, Menu, MessagesSquare, Mic, Languages, Phone, PhoneOff, UserLock, X, SquarePen, RotateCcw, ImageAdd,
 } from './icons';
 import { Brand, Mark, Questions, HowItWorks, AgentThinking, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
@@ -89,7 +90,8 @@ function Ticket({ ticket, receiptSession, session }) {
   </div>;
 }
 
-function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegram, canSpeak = false, initialGreeting, telegramReceipts = false }) {
+function Conversation({ channel = 'web', language, chooseLanguage, command, onTryCall, onMessaging, telegram, canSpeak = false, initialGreeting, telegramReceipts = false }) {
+  const t=chatControls(language);
   const [session,setSession] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState(initialGreeting ? [{ role: 'assistant', text: initialGreeting }] : []);
   const [draft, setDraft] = useState('');
@@ -117,7 +119,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
   async function changePhoto(file) {
     if (activeRequest.current) return;
     if (file && (!['image/jpeg','image/png','image/webp'].includes(file.type) || !file.size || file.size>2097152)) {
-      setPhotoNotice('Choose a JPEG, PNG or WebP photo up to 2 MB.');
+      setPhotoNotice(t.limit);
       return;
     }
     const controller=new AbortController();
@@ -133,7 +135,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       }) : '';
       const response=await fetch('/api/chat/photo',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:file?preview.split(',')[1]:null}),
+        body:JSON.stringify({session,requestId:crypto.randomUUID(),begin:!!file,language,photo:file?preview.split(',')[1]:null}),
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),
       });
       const result=await response.json();
@@ -170,7 +172,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session, requestId: turn.id, message: turn.message, action: turn.action, voicePin: turn.voicePin }),
+        body: JSON.stringify({ session, requestId: turn.id, message: turn.message, action: turn.action, voicePin: turn.voicePin, language:turn.language }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       });
       const data = await response.json();
@@ -193,7 +195,11 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
     }
   }
 
-  function send(action = '', label = '', answer = '') {
+  function send(action = '', label = '', answer = '', chosen = language) {
+    if (channel==='web'&&!chosen) {
+      chooseLanguage(key=>send(action,chatControls(key)[action]||label,answer,key));
+      return;
+    }
     if (uncertain && action!=='cancel') return;
     if (action==='cancel') setUncertain(false);
     const message = action ? '' : answer || draft.trim();
@@ -202,7 +208,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
     if (sendingPin && !/^\d{8}$/.test(message)) return;
     if (!action || requestsPin) { setDraft(''); if (input.current) input.current.style.height = 'auto'; }
     void deliver({
-      id: crypto.randomUUID(), message: sendingPin ? '' : message, action,
+      id: crypto.randomUUID(), message: sendingPin ? '' : message, action,language:chosen,
       voicePin: sendingPin ? message : undefined, display: sendingPin ? 'Tracking PIN entered' : label || message,
     });
   }
@@ -219,7 +225,8 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
     if (requestsPin && !pending && !failed) input.current?.focus({ preventScroll: true });
   }, [requestsPin, pending, failed]);
 
-  function toggleMic() {
+  function toggleMic(chosen=language) {
+    if(channel==='web'&&!chosen){chooseLanguage(key=>toggleMic(key));return;}
     if (listening) {
       speech.current?.stop();
       return;
@@ -232,7 +239,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
     window.speechSynthesis?.cancel();
     const recognition = new Recognition();
     speech.current = recognition;
-    recognition.lang = 'en-IN';
+    recognition.lang = speechLocale(chosen);
     recognition.onresult = event => {
       setDraft(event.results[0][0].transcript.slice(0, 1500));
       input.current.focus();
@@ -254,7 +261,7 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       <button type="button" disabled={pending || scanning} onClick={() => {
         if (photoPreview || uncertain || messages.at(-1)?.photo) void fetch('/api/chat/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,requestId:crypto.randomUUID(),photo:null})}).catch(()=>{});
         setUncertain(false); setPhotoNotice(''); setPhotoPreview(''); setMessages([]); setDraft(''); setFailed(null); setSpeechNotice(''); setSession(crypto.randomUUID()); input.current?.focus();
-      }}><RotateCcw size={14}/>New chat</button>
+      }}><RotateCcw size={14}/>{t.newChat}</button>
     </div>}
     <div className="chat-main">
       {(messages.length > 0 || pending) && <div className="transcript" ref={transcript} role="log" aria-label="Conversation">
@@ -262,24 +269,14 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
           {item.role === 'assistant' && <Mark size={28} />}
           <div className="bubble">
             <div>{item.text}</div>
-            {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && item.telegramReceipt ? session : undefined} />}
+            {item.ticket && <Ticket ticket={item.ticket} session={session} receiptSession={telegramReceipts && (item.telegramReceipt||item.followups) ? session : undefined} />}
+            {item.ticket && (item.telegramReceipt||item.followups) && <CallbackNumber session={session} reference={item.ticket.id} language={language}/>}
             {item.skip && index === messages.length - 1 && <div className="ticket-actions"><button disabled={pending || Boolean(failed)} onClick={() => send('', '', item.skip)}>{item.skip}</button></div>}
             {item.actions && index === messages.length - 1 && <>
-              {channel==='web' && <div className="report-photo">
-                <input type="file" hidden ref={picker} aria-label="Complaint photo" accept="image/jpeg,image/png,image/webp"
-                  onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file) void changePhoto(file);}}/>
-                <div>
-                  {item.photo && photoPreview && <img alt="Selected complaint photo" src={photoPreview}/>}
-                  <button type="button" disabled={scanning} onClick={()=>picker.current.click()}><ImageAdd size={17}/>{item.photo?'Replace photo':'Add a photo'}</button>
-                  {(item.photo || uncertain) && <button type="button" disabled={scanning} onClick={()=>changePhoto(null)}>Remove</button>}
-                </div>
-                <small role="status">{scanning?'Checking photo quality and visible text…':item.photo?'Photo scanned and attached. Check for faces or private details before submitting.':'Optional · JPEG, PNG or WebP up to 2 MB. Avoid faces and private details. Photos are scanned before filing.'}</small>
-                {photoNotice && <small role="alert">{photoNotice}</small>}
-              </div>}
               <div className="ticket-actions">
-                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('submit', 'Submit complaint')}>Submit complaint</button>
-                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('', 'Edit complaint', 'edit')}>Edit complaint</button>
-                <button disabled={pending || scanning || Boolean(failed)} onClick={() => send('cancel', 'Cancel')}>Cancel</button>
+                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('submit', t.submit)}>{t.submit}</button>
+                <button disabled={pending || scanning || uncertain || Boolean(failed)} onClick={() => send('', t.edit, 'edit')}>{t.edit}</button>
+                <button disabled={pending || scanning || Boolean(failed)} onClick={() => send('cancel', t.cancel)}>{t.cancel}</button>
               </div>
             </>}
           </div>
@@ -290,13 +287,24 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
       {speechNotice && <div className="form-error" role="status">{speechNotice}</div>}
       {/* Spectrum UI Prompt Composer with channel actions and a private PIN field. */}
       <form ref={composer} data-reveal-pending={channel === 'web' || undefined} className="composer" onSubmit={event => { event.preventDefault(); send(); }}>
+        {channel==='web' && !requestsPin && <>
+          <input hidden type="file" ref={picker} aria-label="Complaint photo" accept="image/jpeg,image/png,image/webp"
+            onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file) void changePhoto(file)}}/>
+          {(photoPreview||scanning||photoNotice||uncertain)&&<div className="report-photo">
+            <div>{photoPreview&&<img src={photoPreview} alt="Complaint attachment"/>}
+              <span role="status">{scanning?t.scan:photoPreview?t.scanned:''}</span>
+              {(photoPreview||uncertain)&&<button type="button" disabled={scanning||pending} onClick={()=>changePhoto(null)}>{t.remove}</button>}
+            </div>
+            {photoNotice&&<small role="alert">{photoNotice}</small>}
+          </div>}
+        </>}
         <div className="composer-input">
           {requestsPin ? <input ref={input} type="password" name="tracking-pin" aria-label="Tracking PIN"
             placeholder="Enter your eight-digit PIN" autoComplete="off" inputMode="numeric" maxLength={8} value={draft}
             onChange={event => setDraft(event.target.value.replace(/\D/g, ''))} /> : <textarea
-            ref={input} rows={channel === 'web' ? 2 : 1} maxLength={1500} value={draft}
+            ref={input} dir="auto" lang={language} rows={channel === 'web' ? 2 : 1} maxLength={1500} value={draft}
             aria-label="Your message"
-            placeholder={channel === 'web' ? 'Describe your issue or ask for an update…' : 'Type your reply…'}
+            placeholder={channel === 'web' ? t.prompt : 'Type your reply…'}
             onChange={event => {
               setDraft(event.target.value);
               event.target.style.height = 'auto';
@@ -312,19 +320,23 @@ function Conversation({ channel = 'web', command, onTryCall, onMessaging, telegr
         </div>
         <div className="composer-buttons">
           {channel === 'web' && <>
-            <button className="call-button" type="button" onClick={onTryCall}><Phone size={18}/>Try a call</button>
+            {!requestsPin&&<button type="button" className="attach-button" disabled={scanning||pending||!!failed} title={t.limit}
+              aria-label={photoPreview?t.replace:t.attach} onClick={()=>language?picker.current.click():chooseLanguage(()=>picker.current.click())}>
+              <ImageAdd size={20}/><span>{photoPreview?t.replace:t.attach}</span>
+            </button>}
+            <button className="call-button" type="button" onClick={onTryCall}><Phone size={18}/>{t.call}</button>
             <button className="message-button" type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : 'Messaging'}</button>
-            {!requestsPin && <button className="mic-button" type="button" aria-pressed={listening} title={listening?'Stop dictation':'Dictate a message'} aria-label={listening?'Stop dictation':'Dictate a message'} onClick={toggleMic}><Mic size={21}/></button>}
+            {!requestsPin && <button className="mic-button" type="button" aria-pressed={listening} title={listening?'Stop dictation':t.mic} aria-label={listening?'Stop dictation':'Dictate a message'} onClick={()=>toggleMic()}><Mic size={21}/></button>}
           </>}
-          {canSpeak && <button className="call-button" type="button" onClick={toggleMic} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
-          <button className="send-button" aria-label="Send message" type="submit"
+          {canSpeak && <button className="call-button" type="button" onClick={()=>toggleMic()} aria-pressed={listening}><Mic size={16} /> {listening ? 'Stop listening' : 'Use microphone'}</button>}
+          <button className="send-button" aria-label={t.send} type="submit"
             disabled={!draft.trim() || (requestsPin && draft.length !== 8) || pending || scanning || uncertain || Boolean(failed)}><ArrowUp size={22} strokeWidth={2} /></button>
         </div>
       </form>
     </div>
     {channel === 'web' && !messages.length && <div className="shortcuts" aria-label="Suggested actions">
-      {shortcuts.map(({action,label,icon:Icon},index)=><button key={action} style={{'--order':index}} disabled={pending || Boolean(failed)} onClick={()=>{send(action,label); input.current?.focus({preventScroll:true});}}>
-        <Icon size={18}/>{label}
+      {shortcuts.map(({action,label,icon:Icon},index)=><button key={action} style={{'--order':index}} disabled={pending || Boolean(failed)} onClick={()=>{send(action,t[action]||label); input.current?.focus({preventScroll:true});}}>
+        <Icon size={18}/>{t[action]||label}
       </button>)}
     </div>}
   </div>;
@@ -360,7 +372,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask }) {
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
       {call && (liveCall || embed) && <div className="call-handoff">
         <p>{config.telegramReceipts
-          ? 'Use your tracking number and PIN in web chat to check your complaint or get a Telegram receipt.'
+          ? 'Verify your tracking number and PIN in web chat to add a callback number or get a Telegram receipt.'
           : 'Use web chat to register a complaint or check its status.'}</p>
         <div className="handoff-actions">
           <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[0])}><ClipboardList size={15} /> Register in web chat</button>
@@ -409,6 +421,19 @@ export default function Pramaan() {
   const [command, setCommand] = useState(null);
   const [config, setConfig] = useState({});
   const webChat = useRef(null);
+  const [language,setLanguage]=useState('');
+  const dialog=useRef(null),waiting=useRef(null);
+  function chooseLanguage(next){
+    waiting.current=next;
+    dialog.current.showModal();
+  }
+  function selected(key){
+    setLanguage(key);
+    const next=waiting.current;
+    waiting.current=null;
+    dialog.current.close();
+    next?.(key);
+  }
   useEffect(() => {
     fetch('/api/config').then(response => response.ok ? response.json() : {}).then(setConfig).catch(() => {});
     if (window.location.hash === '#track-complaint') setCommand(shortcuts[1]);
@@ -436,17 +461,20 @@ export default function Pramaan() {
       </div>
     </header>
     <Inbox/>
+    <LanguagePicker dialog={dialog} value={language} choose={selected} reset={()=>{waiting.current=null}}/>
     <main>
       <section className="hero" aria-labelledby="hero-title">
         <div className="city" aria-hidden="true"/>
         <div className="hero-inner content">
           <div className="hero-copy">
-            <p className="voice-languages"><Languages size={17}/>Voice support <span><b lang="hi">हिंदी</b> &amp; English</span></p>
+            <button className="voice-languages" aria-haspopup="dialog" onClick={()=>chooseLanguage()}>
+              <Languages size={17}/>7 UP languages <span><b>{languages.find(([key])=>key===language)?.[1]||'Choose language'}</b><ChevronDown size={14}/></span>
+            </button>
             <h1 id="hero-title">Report a <em>civic issue</em></h1>
             <p className="hero-description">Tell us what’s wrong in Kanpur Nagar, or check a complaint you’ve already filed.</p>
           </div>
           <div className="hero-chat" id="track-complaint" ref={webChat}>
-            <Conversation command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
+            <Conversation language={language||undefined} chooseLanguage={chooseLanguage} command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
             {config.chat && <button className="inline-link" onClick={()=>setMode('agent')}>Open live chat <ExternalLink size={14}/></button>}
           </div>
         </div>
@@ -472,12 +500,12 @@ export default function Pramaan() {
         </div>
       </section>
       <Questions onHelp={()=>startWebTask(shortcuts[2])} onMessage={()=>setMode('messaging')}/>
-      <Heritage/>
+
     </main>
     <footer className="site-footer"><div className="content">
       <div><Brand/><p>Civic assistant prototype for Kanpur Nagar</p></div>
       <nav aria-label="Footer"><a href="#top">Report an issue</a><a href="#how-it-works">How it works</a><a href="#faq">FAQs</a>
-        <a href="#heritage">Heritage</a><a href="/evals">Evals</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
+        <a href="/evals">Evals</a><a href="/staff">Officer login <ArrowUpRight size={14}/></a></nav>
     </div></footer>
     {mode && <ModeDialog mode={mode} dismiss={()=>setMode('')} config={config} onWebTask={startWebTask}/>}
   </div>;

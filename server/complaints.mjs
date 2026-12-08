@@ -1,3 +1,5 @@
+import {webCopy} from './web-copy.mjs';
+import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
 import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -14,16 +16,22 @@ const sample = {
   desk: 'Municipal sanitation', status: 'In progress', sample: true,
 };
 const referencePattern = /\bPRM-(?:[A-Z0-9]{16}|DEMO)\b/i;
-const prompts = {
-  report: 'What happened? Describe the civic issue you want to report. You can add a photo when you review the complaint.',
+const english = {
+  sample:'Here’s a sample complaint update.',update:'Here’s the latest recorded status for your complaint.',missing:'I couldn’t find that complaint. Check the reference and try again.',
+  safety:'When you’re safe, tell me the locality if you still want to file a complaint.',
+  cancel:'Draft cleared. You can report an issue or track a complaint whenever you’re ready.',early:'There is no report ready to submit. Start by describing the issue.',
+  wrong:'The reference and PIN could not be verified. Check both numbers, or wait a minute before trying again.',pin:'Enter the eight-digit tracking PIN you received on the call.',
+  confirm:'Type “submit” to save this report or “cancel” to discard it.',short:'Please shorten your answer. ',
+  saved:'Your complaint was saved in Pramaan. Keep this reference and return on this device for follow-ups.',
+  report: 'What happened? Describe the civic issue you want to report. You can attach a photo now or during review.',
   track: 'Enter your complaint reference, or try PRM-DEMO for a sample update.',
   help: 'You can report drinking water, sanitation, electricity, roads, ration, and Anganwadi issues in Kanpur Nagar. I can also look up a Pramaan complaint by its reference.',
   emergency: 'Keep away from the danger and call 112 if it’s safe to do so. Pramaan cannot dispatch emergency responders.',
   privacy: 'Please remove private details such as a phone number, Aadhaar, OTP, password, or bank details before resending.',
 };
 
-async function prepareComplaint(description, locationText, { when, language, placeId, details } = {}) {
-  const result = await triage({ description, locationText, language, placeId, context:[locationText,when,...Object.values(details||{})].filter(Boolean).join('\n'), roadOwner: details?.roadOwner });
+async function prepareComplaint(description, locationText, { when, language, placeId, details, emergency, sensitive } = {}) {
+  const result = await triage({ description, locationText, language, placeId, emergency, sensitive, context:[locationText,when,...Object.values(details||{})].filter(Boolean).join('\n'), roadOwner: details?.roadOwner });
   const record = {
     id: 'PRM-' + randomBytes(8).toString('hex').toUpperCase(),
     category: result.categoryLabel,
@@ -38,7 +46,7 @@ async function prepareComplaint(description, locationText, { when, language, pla
     ...(when ? { when } : {}),
     ...(details && Object.keys(details).length ? { details } : {}),
   };
-  record.hindi = language?.startsWith('hi') || false;
+  record.hindi = uiLanguage(language)==='hi';
   record.dueAt = estimate(record);
   schedule(record,Date.parse(record.dueAt));
   return record;
@@ -52,7 +60,7 @@ function publicRecord(record) {
 
 export async function requestPriority(reference,reason,sessions) {
   const danger=signals(reason).priority==='emergency';
-  const answer=(text,hi)=>({text:(danger?prompts.emergency+' ':'')+text,hi:(danger?'सुरक्षित जगह से 112 पर कॉल करें। ':'')+hi});
+  const answer=(text,hi)=>({text:(danger?english.emergency+' ':'')+text,hi:(danger?'सुरक्षित जगह से 112 पर कॉल करें। ':'')+hi});
   if (reason.trim().length<10 || reason.length>600 || containsPrivateDetails(reason))
     return answer('Describe the new impact in 10–600 characters without private details.','निजी जानकारी के बिना 10 से 600 अक्षरों में नई परेशानी बताएं।');
   return store.transaction(async tx=>{
@@ -171,15 +179,16 @@ function stopWebLookup({ lookup, voiceReference, ...state }) {
 
 async function nextTurn(db, state, raw, action, voicePin) {
   const message = raw.trim();
+  const prompts=webCopy(state.language||languageOf(message),english);
   if (voicePin) {
     if (!state.voiceReference) return { state, reply: { text: prompts.track } };
     const ticket = await checkVoiceReceipt(db, state.voiceReference, voicePin);
     return ticket
       ? {
         state: { ...stopWebLookup(state), telegramReceipt: { reference: ticket.id, expiresAt: Date.now() + 10 * 60_000 } },
-        reply: { text: 'Here’s the latest recorded status for your complaint.', ticket, telegramReceipt: true },
+        reply: { text: prompts.update, ticket, telegramReceipt: true },
       }
-      : { state, reply: { text: 'The reference and PIN could not be verified. Check both numbers, or wait a minute before trying again.', requestPin: true } };
+      : { state, reply: { text: prompts.wrong, requestPin: true } };
   }
   const danger = signals(message).priority === 'emergency';
   if (containsPrivateDetails(message)) return {
@@ -191,15 +200,15 @@ async function nextTurn(db, state, raw, action, voicePin) {
     const reply=webPrompt(next);
     return {state:next,reply:{...reply,text:prompts.emergency+'\n\n'+reply.text}};
   }
-  if (danger) return { state: { step: 'location', description: message, language:languageOf(message), emergency:true }, reply: { text: `${prompts.emergency}\n\nWhen you’re safe, tell me the locality if you still want to file a complaint.` } };
+  if (danger) return { state: { ...state,step: 'location', description: message, language:state.language||languageOf(message), emergency:true }, reply: { text: `${prompts.emergency}\n\n${prompts.safety}` } };
   if (refusesFiling(message)) return {state:{},reply:{text:'Draft cancelled. मसौदा रद्द हुआ।'}};
   if (unsafeInstruction(message)) return {state,reply:{text:prompts.help}};
   const reference = message.match(referencePattern)?.[0].toUpperCase();
   if (reference) {
     const ticket = await complaintUpdate(reference, db);
     const reply = ticket
-      ? { text: ticket.sample ? 'Here’s a sample complaint update.' : 'Here’s the latest recorded status for your complaint.', ticket }
-      : { text: 'I couldn’t find that complaint. Check the reference and try again.' };
+      ? { text: ticket.sample ? prompts.sample : prompts.update, ticket }
+      : { text: prompts.missing };
     const draft = stopWebLookup(state);
     return { state: ticket ? draft : { ...draft, lookup: true }, reply };
   }
@@ -209,28 +218,28 @@ async function nextTurn(db, state, raw, action, voicePin) {
     : /^\/?(?:track|status)(?: (?:a |my )?complaint)?[.!]?$/i.test(message) ? 'track'
     : /^\/?cancel$/i.test(message) ? 'cancel' : '');
 
-  if (command === 'cancel') return { state: {}, reply: { text: 'Draft cleared. You can report an issue or track a complaint whenever you’re ready.' } };
+  if (command === 'cancel') return { state: {}, reply: { text: prompts.cancel } };
   if (command === 'help') return { state, reply: { text: prompts.help } };
-  if (command === 'report') return { state: { step: 'description' }, reply: { text: prompts.report } };
+  if (command === 'report') return { state: { language:state.language,step: 'description',photo:state.photo }, reply: { text: prompts.report } };
   if (command === 'track') return { state: { ...stopWebLookup(state), lookup: true }, reply: { text: prompts.track } };
-  if (action === 'submit' && state.step !== 'review') return { state, reply: { text: 'There is no report ready to submit. Start by describing the issue.' } };
+  if (action === 'submit' && state.step !== 'review') return { state, reply: { text: prompts.early } };
   if (state.lookup || state.step === 'reference') {
     if (voiceDigits.test(message)) return {
       state: { ...stopWebLookup(state), lookup: true, voiceReference: message },
-      reply: { text: 'Enter the eight-digit tracking PIN you received on the call.', requestPin: true },
+      reply: { text: prompts.pin, requestPin: true },
     };
     return { state, reply: { text: prompts.track } };
   }
   if (state.step === 'review') {
-    if (/^(?:edit|सुधारें|ترمیم)$/iu.test(message)) return {state:{step:'description'},reply:{text:prompts.report}};
+    if (/^(?:edit|सुधारें|ترمیم)$/iu.test(message)) return {state:{language:state.language,step:'description',photo:state.photo},reply:{text:prompts.report}};
     if (/^(yes|submit|confirm|haan|हाँ)[.!]?$/i.test(message) || action === 'submit') {
       const record = await prepareComplaint(state.description, state.locationText, filingDetails(state));
-      return { state: {}, record, reply: { text: 'Your complaint was saved in Pramaan. Keep this reference and return on this device for follow-ups.', ticket: publicRecord(record), followups:true } };
+      return { state: {}, record, reply: { text: prompts.saved, ticket: publicRecord(record), followups:true } };
     }
-    return { state, reply: { text: 'Type “submit” to save this report or “cancel” to discard it.', actions: ['submit', 'cancel'] } };
+    return { state, reply: { text: prompts.confirm, actions: ['submit', 'cancel'] } };
   }
   if (state.description && message.length > (state.step==='timing'?160:state.step==='impact'?300:200)) {
-    return {state,reply:{text:'Please shorten your answer. '+question(state)}};
+    return {state,reply:{text:prompts.short+question(state)}};
   }
   if (/\b(?:status|track|update)\b.*\b(?:complaint|ticket|case)\b|\bcomplaint\b.*\bstatus\b|शिकायत.*स्थिति/i.test(message)) {
     return { state: { ...stopWebLookup(state), lookup: true }, reply: { text: prompts.track } };
@@ -241,7 +250,7 @@ async function nextTurn(db, state, raw, action, voicePin) {
 }
 
 function webPrompt(next) {
-  const review=next.language==='hi'?'क्या ये बातें सही हैं?':next.language==='ur'?'کیا یہ معلومات درست ہیں؟':'Submit this complaint?';
+  const review=localQuestion(next.language,'review')||(next.language==='hi'?'क्या ये बातें सही हैं?':next.language==='ur'?'کیا یہ معلومات درست ہیں؟':'Submit this complaint?');
   return next.step==='review'
     ? {text:summary(next)+'\n\n'+review,actions:['submit','cancel']}
     : {text:question(next),question:next.step,...(optional(next.step)&&{skip:skipLabel(next)})};
@@ -256,14 +265,16 @@ export async function savedTurn(session, requestId, db = store) {
 export async function sendTurn(session, requestId, message, action, input) {
   const telegram=session.startsWith('telegram:');
   const attaching=action==='photo' || action==='remove-photo';
-  const stale=()=>{throw Object.assign(new Error('Review your complaint before adding a photo.'),{status:409});};
+  const acceptsPhoto=draft=>!draft?.lookup&&!draft?.voiceReference&&(telegram?draft?.step==='review':
+    ['description','location','site','timing','impact','review'].includes(draft?.step)||(!draft?.step&&input?.begin===true&&action==='photo'));
+  const stale=()=>{throw Object.assign(new Error('Open a complaint draft before attaching a photo.'),{status:409});};
   let cleaned, version;
   if (attaching) {
     const existing=await savedTurn(session,requestId);
     if (existing) return existing;
     const {rows:[draft]}=await store.query('SELECT data,touched FROM pramaan_sessions WHERE id=$1',[session]);
-    if (draft?.data.step!=='review' || draft.data.lookup || draft.data.voiceReference) stale();
-    version=draft.touched;
+    if (!acceptsPhoto(draft?.data)) stale();
+    version=draft?.touched;
     // Do expensive work before taking a database connection or locking the draft.
     if (action==='photo') cleaned=await scanPhoto(input?.photo);
   }
@@ -273,14 +284,16 @@ export async function sendTurn(session, requestId, message, action, input) {
     if (existing) return existing;
     const { rows: [current] } = await tx.query('SELECT data,touched FROM pramaan_sessions WHERE id = $1', [session]);
     const state = current?.data ?? {};
+    if(!telegram&&input?.language) state.language=input.language;
     const now = Date.now();
     let turn;
     if (attaching) {
-      if (version!==current?.touched || state.step!=='review') stale();
+      if (version!==current?.touched || !acceptsPhoto(state)) stale();
+      if (!current && cleaned) await tx.query('INSERT INTO pramaan_sessions VALUES ($1,$2,$3)',[session,JSON.stringify({step:'description'}),now]);
       if (cleaned) await tx.query(`INSERT INTO pramaan_draft_photos VALUES ($1,$2,$3)
         ON CONFLICT (session) DO UPDATE SET photo=EXCLUDED.photo,expires=EXCLUDED.expires`,[session,cleaned,now+86400000]);
       else await tx.query('DELETE FROM pramaan_draft_photos WHERE session=$1',[session]);
-      const next={...state,photo:Boolean(cleaned)};
+      const next={...state,step:state.step||'description',photo:Boolean(cleaned)};
       turn={state:next,reply:telegram?photoReview(next):{photo:next.photo}};
     } else turn = telegram
       ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
@@ -297,13 +310,18 @@ export async function sendTurn(session, requestId, message, action, input) {
         } else {
           cleaned=file.photo;
           turn.record.hasPhoto=true;
-          turn.reply.text+=state.language==='hi'?'\nफ़ोटो संलग्न है।':'\nPhoto attached.';
+          turn.reply.text+=state.language==='ur'?'\nتصویر منسلک ہے۔':uiLanguage(state.language)==='hi'?'\nफ़ोटो संलग्न है।':'\nPhoto attached.';
         }
       }
     }
-    if (!telegram && turn.reply.actions && turn.state.photo) turn.reply.photo=true;
+    if (!telegram && turn.state.photo) turn.reply.photo=true;
     if (turn.record) {
-      if (session.startsWith('telegram:')) turn.record.contact=session;
+      if (telegram) {
+        turn.record.contact=session;
+        turn.state.callbackOffer={id:turn.record.id,expires:now+600000};
+        turn.reply.contactChoice=state.language==='ur'?'اپنا نمبر شیئر کریں':state.language==='hi'?'अपना नंबर साझा करें':'Share my number';
+        turn.reply.text+='\n\n'+(state.language==='ur'?'کیا افسر آپ کو فون کر سکتے ہیں؟ اپنا نمبر شیئر کرنا اختیاری ہے۔':state.language==='hi'?'क्या अधिकारी आपको फ़ोन कर सकते हैं? चाहें तो नीचे अपना मोबाइल नंबर साझा करें।':'May the assigned team call you about this complaint? Sharing your mobile number below is optional.');
+      }
       else turn.record.owner=webOwner(session);
       await insertComplaint(tx, turn.record);
       if (turn.record.hasPhoto) await tx.query('INSERT INTO pramaan_report_photos VALUES ($1,$2)',[turn.record.id,cleaned]);
@@ -319,7 +337,7 @@ export async function sendTurn(session, requestId, message, action, input) {
         await save(tx,row.data);
       }
     }
-    if (turn.state.step || turn.state.language || turn.state.lookup || turn.state.telegramReceipt) {
+    if (turn.state.step || turn.state.language || turn.state.lookup || turn.state.telegramReceipt || turn.state.callbackOffer) {
       await tx.query(`INSERT INTO pramaan_sessions (id, data, touched) VALUES ($1, $2, $3)
         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, touched = EXCLUDED.touched`,
       [session, JSON.stringify(turn.state), now]);

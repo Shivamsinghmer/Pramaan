@@ -1,3 +1,4 @@
+import {webOwner} from './followups.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { savedTurn } from './complaints.mjs';
 import { store } from './store.mjs';
@@ -15,6 +16,16 @@ export async function issueTelegramReceipt(session, reference) {
     const { rows: [row] } = await tx.query('SELECT data FROM pramaan_sessions WHERE id = $1', [session]);
     const grant = row?.data?.telegramReceipt;
     const now = Date.now();
+    if(reference.startsWith('PRM-')){
+      const {rows:[owner]}=await tx.query("SELECT id FROM pramaan_complaints WHERE id=$1 AND data->>'owner'=$2",[reference,webOwner(session)]);
+      if(!owner)return null;
+      const token=randomBytes(24).toString('base64url');
+      await tx.query('DELETE FROM pramaan_web_receipt_links WHERE expires_at <= $1',[now]);
+      await tx.query(`INSERT INTO pramaan_web_receipt_links VALUES ($1,$2,$3,$4)
+        ON CONFLICT (session_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,reference=EXCLUDED.reference,expires_at=EXCLUDED.expires_at`,
+        [session,digest(token),reference,now+600000]);
+      return 'receipt_'+token;
+    }
     if (grant?.reference !== reference || grant.expiresAt <= now) return null;
 
     const token = randomBytes(24).toString('base64url');
@@ -36,6 +47,19 @@ export async function redeemTelegramReceipt(session, updateId, token, hindi) {
     const now = Date.now();
     const { rows: [receipt] } = await tx.query(`DELETE FROM pramaan_telegram_receipt_links
       WHERE token_hash = $1 AND expires_at > $2 RETURNING reference`, [digest(token), now]);
+    if (!receipt) {
+      const {rows:[web]}=await tx.query('DELETE FROM pramaan_web_receipt_links WHERE token_hash=$1 AND expires_at>$2 RETURNING reference,session_id',[digest(token),now]);
+      if(web){
+        const {rows:[linked]}=await tx.query(`UPDATE pramaan_complaints SET data=data || jsonb_build_object('contact',$1::text)
+          WHERE id=$2 AND data->>'owner'=$3 AND (data->>'contact' IS NULL OR data->>'contact'=$1) RETURNING data`,
+          [session,web.reference,webOwner(web.session_id)]);
+        if(linked){
+          const reply={text:(hindi||linked.data.hindi?'आपकी शिकायत दर्ज है। स्थिति के लिए यह नंबर रखें।':'Your complaint is registered. Use this reference to track it.')+'\n'+web.reference,webTracking:true};
+          await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,updateId,JSON.stringify(reply),now]);
+          return reply;
+        }
+      }
+    }
     let record;
     if (receipt) {
       // Older voice filings predate the language flag. Preserve Hindi even on English Telegram clients.

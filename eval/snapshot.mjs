@@ -9,6 +9,8 @@ import {cases as c} from './up-jurisdiction.mjs';
 const read=path=>readFileSync('work/'+path,'utf8');
 const json=path=>JSON.parse(read(path+'.json'));
 const written=json('up-interview'), topics=[...a,...b,...c];
+const previous=JSON.parse(readFileSync('eval/voice-baseline.json','utf8'));
+assert.equal(Object.keys(previous).length,200);
 assert.equal(written.digest,createHash('sha256').update(JSON.stringify(topics)).digest('hex'));
 assert.equal(written.quick,false);
 const text=read('audio/workflows.json'), workflows=JSON.parse(text.slice(text.indexOf('{')));
@@ -27,6 +29,7 @@ const rows=written.results.map((r,i)=>{
   assert.equal(topic,r.topic);assert.equal(samples[i%7],r.description);
   const out={topic,language:r.language,description:r.description,category:category||'general',priority,sensitive,desk:r.desk,web:Object.keys(r.issues)};
   if(r.invalid)out.web.push('invalid');
+  out.previous=previous[topic+'-'+r.language]||[];
   for(const [name,rows] of Object.entries(runs)){
     const v=rows[i];
     assert.equal(v.name,topic+'-'+r.language);assert.equal(v.original,r.description);

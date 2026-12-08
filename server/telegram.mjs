@@ -1,4 +1,5 @@
 import { store } from './store.mjs';
+import {mobileNumber,sealMobile} from './callback-contact.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requestPriority, savedTurn, sendTurn } from './complaints.mjs';
 import { telegramFeedback, runFollowups } from './followups.mjs';
@@ -23,13 +24,13 @@ const voiceLimit = 'Please send an audio note of up to 30 seconds and 4 MB, or t
 const voiceUnavailable = 'Voice transcription is unavailable right now. Please type your reply. अभी ऑडियो को टेक्स्ट में बदलना उपलब्ध नहीं है। कृपया लिखकर जवाब दें।';
 const voiceUnclear = 'I couldn’t hear clear speech. Try a shorter recording or type your reply. आवाज़ साफ़ नहीं थी। छोटा ऑडियो भेजें या लिखकर जवाब दें।';
 
-function telegramMessage(chatId, { text, choices, webTracking }) {
+function telegramMessage(chatId, { text, choices, webTracking, contactChoice }) {
   return {
     chat_id: chatId,
     text: webTracking && trackingUrl ? `${text}\n\n${trackingUrl}` : text,
     protect_content: true,
     ...(choices ? {
-      reply_markup: { keyboard: choices.map(text => [{ text }]), resize_keyboard: true, one_time_keyboard: true },
+      reply_markup: { keyboard: [...(contactChoice?[[{text:contactChoice,request_contact:true}]]:[]),...choices.map(text => [{ text }])], resize_keyboard: true, one_time_keyboard: true },
     } : {}),
   };
 }
@@ -88,6 +89,29 @@ export async function telegramResponse(update) {
   if (chat?.type !== 'private' || !Number.isSafeInteger(chat.id) || !Number.isSafeInteger(update.update_id)) return null;
   const session = 'telegram:' + chat.id;
   const id = String(update.update_id);
+  const contact=update.message.contact;
+  if(contact){
+    if(from?.id!==chat.id||contact.user_id!==from.id||!mobileNumber(contact.phone_number))
+      return telegramMessage(chat.id,{text:'Use Share my number to share your own Indian mobile number. केवल अपना मोबाइल नंबर साझा करें।'});
+    const reply=await store.transaction(async tx=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',['pramaan:session:'+session]);
+      const cached=await savedTurn(session,id,tx);
+      if(cached)return cached;
+      const {rows:[draft]}=await tx.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+      const offer=draft?.data.callbackOffer;
+      if(!offer||offer.expires<=Date.now())return {text:'No active callback request. नंबर सहेजा नहीं गया।'};
+      const {rows:[row]}=await tx.query("SELECT data FROM pramaan_complaints WHERE id=$1 AND data->>'contact'=$2 FOR UPDATE",[offer.id,session]);
+      if(!row)return {text:'No linked complaint. नंबर सहेजा नहीं गया।'};
+      row.data.callback={encrypted:sealMobile(contact.phone_number,offer.id),source:'telegram',consentedAt:new Date().toISOString()};
+      await tx.query('UPDATE pramaan_complaints SET data=$2 WHERE id=$1',[offer.id,JSON.stringify(row.data)]);
+      delete draft.data.callbackOffer;
+      await tx.query('UPDATE pramaan_sessions SET data=$2 WHERE id=$1',[session,JSON.stringify(draft.data)]);
+      const result={text:(draft.data.language==='ur'?'نمبر محفوظ ہو گیا۔':draft.data.language==='hi'?'कॉल के लिए नंबर सहेजा गया।':'Callback number saved.')+' '+offer.id};
+      await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(result),Date.now()]);
+      return result;
+    });
+    return telegramMessage(chat.id,reply);
+  }
   const image=update.message.photo?.at(-1) || (/^image\/(jpeg|png|webp)$/.test(document?.mime_type)?document:null);
   const remove=text?.trim().toLowerCase()==='/removephoto';
   if (image || remove) {

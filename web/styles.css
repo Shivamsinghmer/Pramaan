@@ -4,7 +4,6 @@
 @import "./theme.css";
 @import "./motion/ui-generation.css";
 @import "./voice-assistant.css";
-@import "./heritage.css";
 
 :root {
   --surface:var(--popover); --on-accent:var(--accent-foreground); --foreground-on-orange:#0a0a0a;
@@ -51,6 +50,25 @@ svg,.mark {flex:none;vertical-align:middle}
 .voice-languages {display:flex;align-items:center;gap:8px;width:fit-content;margin-inline:auto;padding:6px 11px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:20px;color:var(--subtext);font-weight:500}
 .voice-languages span {display:flex;gap:4px;align-items:baseline;padding-left:10px;border-left:1px solid var(--line);color:var(--ink)}
 .voice-languages b {font-size:14px;font-weight:550}
+.voice-languages:hover,.attach-button:hover{border-color:var(--edge);background:var(--tint)}
+.voice-languages span{align-items:center}
+.language-dialog .dialog-content{padding:30px;text-align:left}
+.language-dialog h2{font-size:23px;margin:14px 0 4px;letter-spacing:-.6px}
+.language-dialog p,.language-dialog small{color:var(--subtext)}
+.language-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:22px 0}
+.language-grid button{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;text-align:left;border:1px solid var(--line);border-radius:12px}
+.language-grid button:hover,.language-grid [aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+.language-grid b,.language-grid small{display:block}.language-grid b{font-size:17px;font-weight:570}
+.composer-buttons .attach-button{border:1px solid var(--line);padding:0 12px;min-width:40px;color:var(--ink)}
+.composer input[type=file][hidden]{display:none}
+.composer .report-photo{margin:0 0 10px;padding:0 0 10px;border-top:none;font-size:13px}
+.composer .report-photo button{margin-left:auto}
+.callback-number{padding-top:14px;margin-top:14px;border-top:1px solid var(--edge)}
+.callback-number label span{display:flex;gap:7px;align-items:center;font-size:14px;line-height:1.5}
+.callback-number input{display:block;margin:9px 0;background:var(--surface);padding:10px 12px;border:1px solid var(--edge);border-radius:10px;max-width:100%;font-size:16px}
+.callback-number [role=alert]{color:var(--danger-text)}
+@media(max-width:670px){.attach-button span{display:none}.composer-buttons .attach-button{padding:0;min-width:36px}.composer-buttons{flex-wrap:wrap}}
+@media(max-width:430px){.conversation--web .composer-buttons .message-button{font-size:0;gap:0;padding:0;width:36px}.composer-buttons .call-button{padding:0 7px}.language-dialog .dialog-content{padding:22px}}
 .icon-swap {display:inline-grid;place-items:center}
 .icon-swap svg {grid-area:1/1;transition:opacity .25s ease-in-out,transform .25s ease-in-out,filter .25s ease-in-out}
 .icon-swap[data-active=true] svg:first-child,.icon-swap[data-active=false] svg:last-child {opacity:0;transform:scale(.25);filter:blur(2px)}

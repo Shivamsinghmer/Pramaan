@@ -17,7 +17,7 @@ const statusLabels = {
 };
 const callEndedNotice = 'Call ended.';
 const unverified = 'शिकायत दर्ज होने की पुष्टि नहीं हुई। इस कॉल के नंबर पर भरोसा न करें। Web chat में स्थिति जाँचें। Filing unverified. Check the status in web chat before trying again.';
-const verified = 'शिकायत दर्ज हो गई है। अपना नंबर और पिन सुरक्षित रखें। Complaint saved. Keep your tracking number and PIN private.';
+const verified = 'शिकायत दर्ज हो गई है। अपना नंबर और पिन सुरक्षित रखें। कॉल वापस पाने के लिए वेब चैट में स्थिति जाँचकर मोबाइल नंबर जोड़ें। Complaint saved. Keep your tracking number and PIN private. To request a callback, verify them in web chat and add your mobile number.';
 const interruptedNotice = 'The call connection closed. Start a new call or continue in web chat.';
 const greeting = 'नमस्ते, मैं प्रमाण हूँ, कानपुर नगर का शिकायत सहायक। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
 

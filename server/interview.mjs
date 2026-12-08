@@ -1,3 +1,4 @@
+import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
 import { localClassification } from './triage.mjs';
 import { hasTiming, statedLocality } from './intake.mjs';
 
@@ -13,7 +14,7 @@ const questions = {
   anganwadi: ['Which Anganwadi service did families miss? Please leave out children’s names.', 'परिवारों को आँगनवाड़ी की कौन सी सेवा नहीं मिली? बच्चों के नाम न दें।','خاندانوں کو آنگن واڑی کی کون سی خدمت نہیں ملی؟ بچوں کے نام نہ دیں۔'],
   general: ['What has this prevented people from doing?', 'इससे लोगों का कौन सा काम रुक रहा है?', 'اس سے لوگوں کا کون سا کام رک رہا ہے؟'],
 };
-const lang = state => state.language==='ur' ? 2 : state.language==='hi' ? 1 : 0;
+const lang = state => state.language==='ur' ? 2 : uiLanguage(state.language)==='hi' ? 1 : 0;
 export const languageOf = text => /\p{Script=Arabic}/u.test(text)?'ur':/\p{Script=Devanagari}/u.test(text)?'hi':'en';
 export const optional = step => ['site','timing','impact'].includes(step);
 export const skipLabel = state => ['Not sure','पता नहीं','معلوم نہیں'][lang(state)];
@@ -23,7 +24,7 @@ const landmark = /\b(?:near|beside|opposite|behind|next to|outside|lane \d+|ward
 const impact = /(?:\b(?:\d+|many|several|all) (?:families|homes|houses|households)|whole (?:lane|village|locality)|buy(?:ing)? water|walk.{0,18}(?:km|kilomet)|no alternative|(?:पूरे|पूरी|सारे|सभी) (?:गाँव|गांव|मोहल्ले|गली|घर)|[0-9०-९]+ (?:परिवार|घर)|किलोमीटर|पानी खरीद|पानी ख़रीद|پورے محلے|پانی خرید)/iu;
 export function question(state) {
   const key=state.step==='impact' ? localClassification(state.description)||'general' : state.step;
-  return questions[key][lang(state)];
+  return localQuestion(state.language,state.step)||questions[key][lang(state)];
 }
 export function advance(state) {
   const text=[state.description,state.locationText,state.site,state.when,state.impact].filter(Boolean).join(' ');
@@ -35,7 +36,7 @@ export function advance(state) {
 }
 export function interview(state,message) {
   if (!state.description) {
-    return advance({language:state.language||languageOf(message),description:message,locationText:statedLocality(message)});
+    return advance({...state,language:state.language||languageOf(message),description:message,locationText:statedLocality(message)});
   }
   const value=message.trim().replace(/[.!?।۔]+$/u,'').trim();
   if (!value || /^(?:ok|yes|submit|confirm|हाँ|हां|जी|ठीक है|ہاں)$/iu.test(value) ||
@@ -46,7 +47,7 @@ export function interview(state,message) {
   return advance({...state,[key]:skip.test(value)?'':value});
 }
 export function filingDetails(state) {
-  return {when:state.when,language:state.language,details:{
+  return {when:state.when,language:state.language,emergency:state.emergency,sensitive:state.restricted,details:{
     ...(state.site && {site:state.site}),...(state.impact && {impact:state.impact}),
   }};
 }

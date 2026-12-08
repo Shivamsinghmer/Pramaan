@@ -146,6 +146,7 @@ function Dashboard({ data, send, busy }) {
           <div className="staff-row"><small>{item.id}</small><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <h2>{item.category}</h2><div className="staff-location"><MapPin size={16}/>{item.location}</div>
           <p className="complaint-text">{item.description || 'No description available.'}</p>
+          {item.hasCallback && <ResidentCallback key={item.id} complaint={item.id} send={send} busy={busy}/>}
           {item.hasPhoto && <ResidentPhoto complaint={item.id} send={send} busy={busy}/>}
           {item.impact && <p>Resident impact · {item.impact}</p>}
           {item.site && <p>Landmark · {item.site}</p>}
@@ -176,6 +177,14 @@ function Dashboard({ data, send, busy }) {
       </section>
     </div>
   </>;
+}
+
+function ResidentCallback({complaint,send,busy}){
+  const [details,show]=useState();
+  return <div className="my-3">
+    <button className="secondary" disabled={busy} onClick={async()=>show(details?null:await send({action:'callback',complaint}))}>{details?'Hide number':'View callback number'}</button>
+    {details?.phone&&<p><a href={'tel:'+details.phone}>{details.phone}</a> · {details.source==='telegram'?'Shared via Telegram':'Resident supplied, unverified'}</p>}
+  </div>
 }
 
 function ResidentPhoto({complaint,send,busy}) {
@@ -210,7 +219,7 @@ export default function Staff() {
         setNotice({error:true,text:typeof result === 'string' ? result : 'Unable to complete this action.'});
         return false;
       }
-      if (body.action==='evidence' || body.action==='report-photo') return result;
+      if (body.action==='evidence' || body.action==='report-photo' || body.action==='callback') return result;
       setDemo(useDemo); setData(result); if (message) setNotice({text:message});
       return true;
     } catch { setNotice({error:true,text:'Connection lost. Refresh to check the latest status.'}); return false; }

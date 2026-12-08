@@ -25,6 +25,7 @@ function Item({row:r,suite:k}){
     <summary><span><b>{r.title||words(r.topic)}</b>{r.description&&<small dir="auto">{r.description}</small>}</span><span>{r.language||r.id||'Test'}</span><strong data-state={result}>{result}</strong><ChevronDown size={16}/></summary>
     <div className="ev-detail">
       {r.topic?<>{audio?.transcript!==undefined&&<p><b>Sarvam transcript</b><bdi>{audio.transcript||'No speech recognized'}</bdi> · {audio.exact?'Exact after normalization':'Wording differs'}</p>}
+      {k==='guided'&&<p><b>Previous run</b>{r.previous.length?'Failed · '+r.previous.map(x=>labels[x]||x).join(' · '):'Passed'}</p>}
       {outcome?.corrected&&<p><b>Correction</b>The simulated resident supplied the written complaint.</p>}
       <p><b>Expected</b>{words(r.category)} · {words(r.priority)} · {words(r.desk)}{r.sensitive?' · Restricted':''}</p>
       <p><b>Observed</b>{k==='live'?'No live recording was submitted.':outcome?.category?[outcome.category,words(outcome.priority),outcome.desk,outcome.sensitive?'Restricted':''].filter(Boolean).join(' · '):result==='Passed'?'All expected checks passed.':'No verified filing.'}</p>
@@ -52,7 +53,14 @@ export default function Results(){
   const pending=suite==='live', multilingual=rows===data.rows;
   const count=(list,k=suite)=>list.filter(r=>status(r,k)==='Passed').length;
   const passed=count(rows), langs=[...new Set(data.rows.map(r=>r.language))];
-  const matches=rows.filter(r=>(!lang||r.language===lang)&&(!filter||status(r,suite)===filter)&&
+  const compare={
+    'Previously failed':r=>r.previous.length>0,
+    'Fixed':r=>r.previous.length>0&&!r.guided.issues.length,
+    'New failure':r=>!r.previous.length&&r.guided.issues.length>0,
+    'Emergency mismatch':r=>r.guided.issues.includes('safety'),
+    'Privacy mismatch':r=>r.guided.issues.includes('sensitive'),
+  };
+  const matches=rows.filter(r=>(!lang||r.language===lang)&&(!filter||(suite==='guided'&&compare[filter]?compare[filter](r):status(r,suite)===filter))&&
     [r.title,r.id,r.description,r.topic,r.topic&&words(r.topic),r.category,r.priority,r[suite]?.transcript,r[suite]?.issues?.map(x=>x+' '+(labels[x]||'')).join(' ')].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
   const size=20,pages=Math.max(1,Math.ceil(matches.length/size));
   return <div className="ev">
@@ -74,9 +82,13 @@ export default function Results(){
           :<p>{pending?'The callback suite verifies filing logic independently.':'Open any row to inspect the individual check and its result.'}</p>}
         </section>
         {['guided','automatic','corrected'].includes(suite)&&<p className="ev-note">Hindi synthesis was used for six Devanagari varieties and Urdu synthesis for Urdu. Native speakers were not recorded. {suite!=='corrected'&&rows.filter(r=>r[suite].exact).length+' of 700 transcripts matched after ignoring punctuation, spacing and case.'}</p>}
+        {suite==='guided'&&<section className="ev-compare" aria-label="Changes from previous run">
+          <p>Same recordings · No transcript corrections</p>
+          {Object.entries(compare).map(([name,test])=><button key={name} aria-pressed={filter===name} onClick={()=>{change(filter===name?'':name);search('');language('');go(0)}}>{name} <b>{rows.filter(test).length}</b></button>)}
+        </section>}
         <div className="ev-filter"><label><Search size={17}/><input type="search" aria-label="Search cases" placeholder="Search cases…" value={query} onChange={e=>{search(e.target.value);go(0)}}/></label>
         {multilingual&&<select aria-label="Language" value={lang} onChange={e=>{language(e.target.value);go(0)}}><option value="">All languages</option>{langs.map(l=><option key={l}>{l}</option>)}</select>}
-        {!pending&&<select aria-label="Result" value={filter} onChange={e=>{change(e.target.value);go(0)}}><option value="">All results</option>{[...new Set(rows.map(r=>status(r,suite)))].map(v=><option key={v}>{v}</option>)}</select>}</div>
+        {!pending&&<select aria-label="Result" value={filter} onChange={e=>{change(e.target.value);go(0)}}><option value="">All results</option>{[...new Set(rows.map(r=>status(r,suite))),...(suite==='guided'?Object.keys(compare):[])].map(v=><option key={v}>{v}</option>)}</select>}</div>
         <div className="ev-list"><div className="ev-label"><span>Case · {matches.length}</span><span>{multilingual?'Language':'Type'}</span><span>Result</span></div>
         {matches.slice(page*size,(page+1)*size).map(r=><Item key={suite+(r.title||r.topic+r.language)} row={r} suite={suite}/>)}
         {!matches.length&&<p>No matching cases. Try another language or search term.</p>}</div>

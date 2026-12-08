@@ -1,3 +1,4 @@
+import {openMobile} from './callback-contact.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { openDemo, simulateReply } from './demo.mjs';
@@ -22,6 +23,7 @@ const schema = z.union([
   z.strictObject({ ...fields,kind:z.literal('status'),proposed:z.enum(['Site visited','In progress']) }),
   z.strictObject({ ...fields,kind:z.literal('status'),proposed:z.literal('Awaiting confirmation'),photo:z.string().min(20).max(2800000) }),
   z.strictObject({action:z.literal('evidence'), id:z.uuid()}),
+  z.strictObject({action:z.literal('callback'), complaint}),
   z.strictObject({action:z.literal('report-photo'), complaint}),
 ]);
 
@@ -56,6 +58,7 @@ async function dashboard(tx, user) {
     const restricted = (signal.sensitive || data.sensitive) && !user.head;
     const priority=priorityOf(data);
     return { id, category, status, createdAt, desk, priority, officer,
+      ...(data.callback && !restricted && !user.demo ? {hasCallback:true} : {}),
       ...(data.hasPhoto && !restricted ? {hasPhoto:true} : {}),
       ...(user.demo && user.head && data.follow ? {simulation:question(data)} : {}),
       dueAt:estimate(data),alert:data.alert || (!officer && status!=='Resolved' ? 'No active officer at this desk' : null),feedback:data.feedback,feedbackAt:data.feedbackAt,
@@ -146,6 +149,15 @@ export async function staffAction(headers, body) {
       if (!demo || !user.head) reject(403,'Simulation is only available at the district demo desk.');
       await simulateReply(tx,input.data);
       return dashboard(tx,user);
+    }
+    if(input.data.action==='callback'){
+      if(demo)reject(404,'Callback unavailable.');
+      const {rows:[row]}=await tx.query(`SELECT c.data FROM pramaan_complaints c
+        LEFT JOIN pramaan_assignments a ON a.complaint=c.id
+        WHERE c.id=$1 AND ($2::boolean OR (c.data->>'desk'=$3 AND a.officer=$4))`,
+        [input.data.complaint,user.head,desks[user.desk]??null,user.id]);
+      if(!row?.data.callback||(!user.head&&(row.data.sensitive||signals(row.data.description||'').sensitive)))reject(404,'Callback unavailable.');
+      return {phone:openMobile(row.data.callback.encrypted,input.data.complaint),source:row.data.callback.source};
     }
     if (input.data.action==='report-photo') {
       if (demo) reject(404,'Photo unavailable.');

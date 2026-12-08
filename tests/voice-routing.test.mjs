@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { localClassification, signals, triage } from '../server/triage.mjs';
+
+test('a service request outweighs incidental landmarks in noisy speech', () => {
+  for (const [input, category] of [
+    ['नाली के पास के दफ्तर में बिजली का बिल ठीक करवाना है।', 'power'],
+    ['بجلی کا بل درست نہیں ہے، دفتر نالی کے پاس ہے۔', 'power'],
+    ['नल के पास की दुकान वाला राशन कार्ड नहीं मानता।', 'ration'],
+    ['पीने के पानी की टंकी में बाहर से कूड़ा गिरता है।', 'water'],
+    ['बिजली घर के पास सड़क की मरम्मत आधी रह गई।', 'roads'],
+    ['बाजार की सड़क पर बने शौचालय का ताला नहीं खुलता।', 'sanitation'],
+    ['आँगनवाड़ी में बच्चों के लिए शौचालय की सीट टूटी है।', 'anganwadi'],
+    ['बर्रा के घरन कौ कूड़ौ अबहूँ परौ है।', 'sanitation'],
+  ]) assert.equal(localClassification(input), category, input);
+});
+
+test('unrelated services, competing requests and isolated substrings do not select a department', () => {
+  for (const input of [
+    'सिंचाई का पानी आखिरी छोर तक कब पहुंचेगा?',
+    'नाली के पास वाले कार्यालय में जन्म प्रमाण पत्र अटका है।',
+    'राशन कार्ड और बिजली का बिल दोनों गलत हैं।',
+    'पानी, ट्रांसफार्मर, कोटेदार, सड़क, नाली, आंगनवाड़ी।',
+    'Please check my registration.',
+    'The library cannot find the tape.',
+    'The street by the bus fare office has no drinking fountain.',
+  ]) assert.equal(localClassification(input), null, input);
+});
+
+test('protect likely phonetic bribe demands without treating ordinary entry as bribery', async () => {
+  for (const input of [
+    'कनेक्शन काट दिया और घुस मांगने लगे।',
+    'बिजली विभाग का कर्मचारी गुसमांगता है।',
+    'लेखपाल घुसमान रहा है।',
+    'پانی کے لیے رشوت مانگی ہے۔',
+  ]) {
+    const result = await triage({description:input,locationText:'Barra'});
+    assert.equal(result.sensitive, true, input);
+    assert.equal(result.summary,'Service complaint with a restricted allegation');
+  }
+  for (const input of [
+    'खेत में जानवर घुस गए हैं।',
+    'कर्मचारी कमरे में घुस गया और मीटर बदल दिया।',
+    'आँगनवाड़ी में नाली का पानी घुसने लगा है।',
+    'मेरे पैसे अब तक नहीं मिले।',
+  ]) assert.equal(signals(input).sensitive,false,input);
+});

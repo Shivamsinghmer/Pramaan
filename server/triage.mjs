@@ -7,24 +7,62 @@ import { categories, desks, resolvePlace, route } from './kanpur.mjs';
 import { childCentre, drainage, irrigation, matchText, regionalSignals } from './regional.mjs';
 
 const terms = {
-  ration: [/ration|fair.price|pds|grain|dealer|कोटेदार|कोटे से|राशन|अनाज|گندم|راشن/giu],
-  water: [/\bpaani\b|\bnal\b|hand.?pump|drink(?:ing)? water|water supply|tap|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल|पानी|पानि|پانی/giu],
+  ration: [/\b(?:ration(?:s|ing)?|fair.price|pds|grain|dealer)\b|को[टठ]ेदार|कोटे से|राशन|अनाज|گندم|راشن/giu],
+  water: [/\bpaani\b|\bnal\b|hand.?pump|drink(?:ing)? water|water supply|\btaps?\b|water line|pipe burst|चापाकल|जलापूर्ति|पेयजल|हैंड ?पंप|हैण्ड ?पम्प|(?<![\p{L}\p{M}])नल(?![ीि])|पानी|पानि|پانی/giu],
   power: [/\bbijli\b|electric|transformer|power cut|voltage|(?:live|sparking) wire|बिजली|करंट|ट्रांसफ[ॉा]र्मर|बत्ती|بجلی/giu],
   roads: [/pothole|road|bridge|street surface|सड़?क|गड्ढ|पुलिया|पुल(?=\s|$)|सड़क|फुटपाथ|سڑک|پل(?=\s|$)/giu],
   anganwadi: [/anganwadi|anganbadi|child centre|आं?गनवा[ड़ड]|आँगनवा[ड़ड]|आंगनब[ाड़ड]+|آنگن/giu],
-  sanitation: [/sewage|drain|garbage|waste|नाली|सीवर|कचर[ौेा]|कू[ड़ड]|शौचालय|मैला|गंदगी|सफाई|\b(?:naali|kachra|kooda|safai)\b|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
+  sanitation: [/sewage|sewer|drain|garbage|waste|नाली|सीवर|कचर[ौेा]|कूड[़]?[ाेौो]|शौचालय|मैला|गंदगी|सफाई|\b(?:naali|kachra|kooda|safai)\b|نالی|کچرا|سیور|کوڑا|بیت الخلا|صفائی/giu],
 };
 
+// A public facility may be a landmark. A named bill, document or broken asset
+// carries more evidence than an isolated noun in a mixed or noisy transcript.
+const specificService = {
+  power: /बिजली (?:क[ाेी] )?(?:बिल|मीटर|फीडर|बत्ती)|बिजली (?:नहीं मिल|कटौती|गुल|काट)|بجلی (?:ک[یَےا] )?(?:بل|میٹر|بتی)|بجلی نہیں مل|\belectricity bill\b/iu,
+  ration: /राशन\s*(?:कार्ड|ब[ांँ]+ट|मिल|दुकान)|राशन.{0,30}(?:गेह[ूु]|चावल|पर्ची|कोटेदार|दुकान.{0,16}ताला)|راشن (?:کارڈ|کی دکان سے)|\bration card\b/iu,
+  water: /पीने के पानी की टंकी|पानी (?:की|का|को) (?:\S+ )?पाइप.{0,12}(?:फट|फाट|टूट)|पानी (?:खींच|भरने में दिक्कत)|پینے کے پانی کی ٹینکی|\bdrinking water tank\b/iu,
+  roads: /सड़क (?:की )?(?:मरम्मत|कट गई|धंस|धँस)|सड़क.{0,28}(?:जेब्रा|ज़ेब्रा|सफेद लकीर|सफ़ेद पट्टी)|سڑک (?:کٹ گئی|کی مرمت)|سڑک.{0,36}(?:سائیکل|گاڑی) پھنس|फुटपाथ.{0,24}व्हीलचेयर|(?:मैन|मेन)\s*होल.{0,45}(?:टकरा|ठोकर)|\broad (?:repair|collapsed)\b/iu,
+  sanitation: /शौचालय.{0,24}(?:ताला|बंद)|गील[ाोे].{0,8}सूख[ाोे].{0,15}अलग.{0,28}(?:गाड़ी|मिला)|कचरा (?:जला|जमा)|بیت الخلا.{0,24}تالا/iu,
+};
+
+// Services without a matching department require human review. Avoid
+// interpreting an irrigation supply as drinking water or a bus fare as roads.
+const otherServices = [
+  /(?:आय|आमदनी|जाति|जन्म|मृत्यु|निवास|दिव्यांगता) (?:के )?प्रमाण\s*पत्र|पासपोर्ट.{0,24}(?:जांच|जाँच|सत्यापन)/iu,
+  /(?:पेंशन|पेनशन|पेसन).{0,24}(?:जांच|जाँच|किस्त|सत्यापन)|(?:आवास|मकान).{0,18}(?:किस्त|किश्त)/iu,
+  /(?:सींचाई|सिंचाई|सिँचाई) (?:का|की|के) पानी|कारखाने की चिमनी|(?:खतौनी|खसरा).{0,30}दर्ज/iu,
+  /बस.{0,26}(?:टिकट|कंडक्टर|किराय)|सरकारी बस बंद|(?:पुस्तकालय|लाइब्रेरी).{0,20}(?:रैंप|रैम्प|रैप)/iu,
+  /(?:हादस|दुर्घटना|गाड़ी.{0,10}[पफ][ंँ]स).{0,64}(?:एम्बुलेंस|एंबुलेंस)|डॉक्टर (?:नहीं आए|गायब|अनुपस्थित)/iu,
+  /\b(?:pension payment|birth certificate|passport verification|irrigation water|bus fare)\b/iu,
+];
+
 export function localClassification(value) {
-  const text=matchText(value);
-  if (childCentre.test(text)) return 'anganwadi';
+  const text=matchText(value).replace(/राशन[- ]पानी/gu,'राशन');
+  const targets=Object.keys(specificService).filter(key=>specificService[key].test(text));
+  if (targets.length>1) return null;
+  if (targets.length===1) return targets[0];
+  if (otherServices.some(rule=>rule.test(text))) return null;
   if (irrigation.test(text) && !/पेयजल|पीने|बिजली|फीडर|بجلی|پینے|electric|drinking water/iu.test(text)) return null;
-  if (drainage.test(text) && /पानी|پانی|road|सड़क|سڑک/iu.test(text)) return 'sanitation';
   const score = Object.entries(terms).map(([key, rules]) => [
     key, rules.reduce((sum, regex) => sum + [...text.matchAll(regex)].length, 0),
   ]).sort((a,b) => b[1]-a[1]);
+  // A list of unrelated keywords is sometimes produced for unclear speech.
+  if (score.filter(([,hits])=>hits>0).length>=4) return null;
+  if (childCentre.test(text)) return 'anganwadi';
+  if (drainage.test(text) && /पानी|پانی|road|सड़क|سڑک/iu.test(text)) return 'sanitation';
   const [first,second] = score;
   return first[1] && first[1] > second[1] ? first[0] : null;
+}
+
+// Speech recognition can merge "घूस मांग..." into a single token. A short
+// vowel on its own also means "enter", so require demand language or an
+// official in the same clause. Restrict access, never infer guilt.
+function restrictedAllegation(text) {
+  if (/bribe|kickback|rishwat|रिश्वत|रिश्मत|रिशमत|घूस|رشوت|رشمت|\bghoos\b|under the table|(?:पैसे|पैसा|रुपये|रुपया) (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text)) return true;
+  if (/[गघ][ुू]स(?:्|\s)*म[ांँ]+ग|[गघ][ुू]स\s*मंग/iu.test(text)) return true;
+  return text.split(/[।.!?؟؛]/u).some(clause=>
+    /कर्मचारी|लाइन\s*मैन|बाबू|लेखपाल|सिपाही|अधिकारी|कोटेदार|आ[ँं]गनवा[डड़]|पासपोर्ट|पैमाइश/iu.test(clause) &&
+    /(?:^|\s)[गघ][ुू]स(?:्|\s)*मा[नंँ]/u.test(clause));
 }
 
 export function signals(value) {
@@ -36,7 +74,7 @@ export function signals(value) {
   const deadline = regional.deadline || /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
   return {
     priority: danger ? 'emergency' : urgent ? 'urgent' : deadline ? 'time-sensitive' : 'routine',
-    sensitive: /bribe|kickback|rishwat|रिश्वत|रिश्मत|घूस|رشوت|رشمت|\bghoos\b|under the table|पैसे (?:मां|माँ)ग|पइसा.{0,10}मांग/iu.test(text),
+    sensitive: restrictedAllegation(text),
   };
 }
 
@@ -87,7 +125,7 @@ const workflow = new StateGraph(State)
     const category = Object.hasOwn(categories,input.categoryHint) ? input.categoryHint : analysis.category;
     const place = resolvePlace(input.placeId, input.locationText || analysis.location);
     const sensitive = analysis.sensitive || input.sensitive === true;
-    return {result:{...analysis,category,place,sensitive,
+    return {result:{...analysis,category,place,sensitive,priority:input.emergency===true?'emergency':analysis.priority,
       summary:sensitive?'Service complaint with a restricted allegation':analysis.summary},
       trace:[...trace,'Samjho checked category and urgency']};
   })

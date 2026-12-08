@@ -112,6 +112,24 @@ test('Telegram gives immediate safety guidance and waits for consent', async () 
   assert.equal(count.rows[0].total, 2);
 });
 
+test('voice residents can flag an immediate hazard or restrict access without typing a transcript',async()=>{
+  const session='telegram:992244';
+  const initial=await sendTurn(session,'1','नाली बंद है',undefined,{voice:true,detectedLanguage:'hi'});
+  assert.ok(initial.choices.includes('अभी खतरा है'));
+  assert.ok(initial.choices.includes('शिकायत गोपनीय रखें'));
+  await sendTurn(session,'2','शिकायत गोपनीय रखें');
+  const safety=await sendTurn(session,'3','अभी खतरा है');
+  assert.match(safety.text,/112/);
+  const review=await sendTurn(session,'4','गोविंद नगर');
+  assert.match(review.text,/गोपनीय/);
+  const result=await sendTurn(session,'5','/submit');
+  const id=result.text.match(/PRM-[A-F0-9]{16}/)[0];
+  const {rows:[record]}=await store.query('SELECT data FROM pramaan_complaints WHERE id=$1',[id]);
+  assert.equal(record.data.sensitive,true);
+  assert.equal(record.data.priority,'emergency');
+  assert.equal(record.data.desk,'Priority human review');
+  await store.query('DELETE FROM pramaan_complaints WHERE id=$1',[id]);
+});
 test('Telegram ignores group chats', async () => {
   assert.equal(await telegramResponse({ update_id: 6, message: { chat: { id: -17, type: 'group' }, text: '/start' } }), null);
 });
