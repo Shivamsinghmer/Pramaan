@@ -94,6 +94,14 @@ async function initializeSchema(tx) {
     session_id text PRIMARY KEY, token_hash text UNIQUE NOT NULL,
     reference text NOT NULL REFERENCES pramaan_complaints(id), expires_at bigint NOT NULL
   )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_phone_subscriptions (
+    phone_tag text PRIMARY KEY, contact text UNIQUE NOT NULL
+  )`);
+  await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_pending_phone_receipts (
+    reference text PRIMARY KEY REFERENCES pramaan_voice_receipts(reference) ON DELETE CASCADE,
+    phone_tag text NOT NULL REFERENCES pramaan_phone_subscriptions(phone_tag) ON DELETE CASCADE,
+    retry_after bigint NOT NULL DEFAULT 0
+  )`);
   await tx.query(`CREATE TABLE IF NOT EXISTS pramaan_sessions (
     id text PRIMARY KEY, data jsonb NOT NULL, touched bigint NOT NULL
   )`);

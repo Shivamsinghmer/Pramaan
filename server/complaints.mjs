@@ -1,6 +1,6 @@
 import {webCopy} from './web-copy.mjs';
 import {localQuestion,uiLanguage} from '../shared/chat-languages.mjs';
-import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
+import { advance, editDraft, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -11,6 +11,8 @@ import { allocate, priorityOf, ranks } from './assignment.mjs';
 import { estimate, schedule, webOwner, save } from './followups.mjs';
 import { containsPrivateDetails, nextTelegramTurn, photoReview } from './telegram-flow.mjs';
 import { scanPhoto } from './photos.mjs';
+import {callerNumber,sealMobile} from './callback-contact.mjs';
+import {enqueuePhoneReceipt} from './phone-receipts.mjs';
 
 export const sampleReference = 'PRM-DEMO';
 const sample = {
@@ -162,12 +164,19 @@ export async function registerVoiceComplaint(interactionId, description, locatio
     }
 
     const record = await prepareComplaint(description, location, input);
+    const number=callerNumber(input?.callerNumber);
+    if (number) record.callback={source:'inbound',encrypted:sealMobile(number,record.id,'inbound'),
+      consentedAt:record.createdAt,automated:input.automatedCallConsent===true};
     await insertComplaint(tx, record);
     for (let attempt = 0; attempt < 10; attempt++) {
       const reference = String(randomInt(100_000_000)).padStart(8, '0');
       const { rows } = await tx.query(`INSERT INTO pramaan_voice_receipts VALUES ($1, $2, $3)
         ON CONFLICT (reference) DO NOTHING RETURNING reference`, [interactionId, reference, record.id]);
-      if (rows.length) return reference;
+      if (rows.length) {
+        await tx.query("UPDATE pramaan_complaints SET data=data || jsonb_build_object('voiceRef',$2::text) WHERE id=$1",[record.id,reference]);
+        if (number) await enqueuePhoneReceipt(tx,record,reference,number);
+        return reference;
+      }
     }
     throw new Error('Could not allocate a voice complaint reference.');
   });
@@ -253,6 +262,15 @@ async function nextTurn(db, state, raw, action, voicePin) {
     state,
     reply: { text: danger ? `${prompts.emergency}\n\n${prompts.privacy}` : prompts.privacy },
   };
+  if (!action && !state.lookup && !state.voiceReference && !referencePattern.test(message) &&
+      !unsafeInstruction(message) && !refusesFiling(message) && !/^\/?(?:cancel|track|status|help|report|register)$/i.test(message)) {
+    const edit=editDraft(state,message,{begin:/^(?:edit|सुधारें|ترمیم کریں|ترمیم)$/iu.test(message),danger});
+    if (edit) {
+      const reply=edit.reply || webPrompt(edit.state);
+      if (danger) reply.text=prompts.emergency+'\n\n'+reply.text;
+      return {state:edit.state,reply};
+    }
+  }
   if (danger && state.description) {
     const next=advance({...state,emergency:true,impact:[state.impact,message].filter(Boolean).join('\n')});
     const reply=webPrompt(next);
@@ -289,7 +307,6 @@ async function nextTurn(db, state, raw, action, voicePin) {
     return { state, reply: { text: prompts.track } };
   }
   if (state.step === 'review') {
-    if (/^(?:edit|सुधारें|ترمیم)$/iu.test(message)) return {state:{language:state.language,step:'description',photo:state.photo},reply:{text:prompts.report}};
     if (/^(yes|submit|confirm|haan|हाँ)[.!]?$/i.test(message) || action === 'submit') {
       const record = await prepareComplaint(state.description, state.locationText, filingDetails(state));
       return { state: {}, record, reply: { text: prompts.saved, ticket: publicRecord(record), followups:true } };
@@ -324,7 +341,7 @@ export async function sendTurn(session, requestId, message, action, input) {
   const telegram=session.startsWith('telegram:');
   const attaching=action==='photo' || action==='remove-photo';
   const acceptsPhoto=draft=>!draft?.lookup&&!draft?.voiceReference&&(telegram?draft?.step==='review':
-    ['description','location','site','timing','impact','review'].includes(draft?.step)||(!draft?.step&&input?.begin===true&&action==='photo'));
+    ['description','location','site','timing','impact','review','correct'].includes(draft?.step)||(!draft?.step&&input?.begin===true&&action==='photo'));
   const stale=()=>{throw Object.assign(new Error('Open a complaint draft before attaching a photo.'),{status:409});};
   let cleaned, version;
   if (attaching) {
@@ -356,6 +373,7 @@ export async function sendTurn(session, requestId, message, action, input) {
     } else turn = telegram
       ? await nextTelegramTurn(state, message, { findComplaint: id => complaintUpdate(id, tx), prepareComplaint }, input)
       : await nextTurn(tx, state, message, action, input?.voicePin);
+    if (telegram && state.dialect && !turn.state.dialect) turn.state.dialect=state.dialect;
     if (telegram && state.speechLanguage && !turn.state.speechLanguage) turn.state.speechLanguage=state.speechLanguage;
     if (state.photo && !attaching && !turn.state.photo) {
       const {rows:[file]}=await tx.query('DELETE FROM pramaan_draft_photos WHERE session=$1 RETURNING photo,expires',[session]);
@@ -377,8 +395,8 @@ export async function sendTurn(session, requestId, message, action, input) {
       if (telegram) {
         turn.record.contact=session;
         turn.state.callbackOffer={id:turn.record.id,expires:now+600000};
-        turn.reply.contactChoice=state.language==='ur'?'اپنا نمبر شیئر کریں':state.language==='hi'?'अपना नंबर साझा करें':'Share my number';
-        turn.reply.text+='\n\n'+(state.language==='ur'?'کیا افسر آپ کو فون کر سکتے ہیں؟ اپنا نمبر شیئر کرنا اختیاری ہے۔':state.language==='hi'?'क्या अधिकारी आपको फ़ोन कर सकते हैं? चाहें तो नीचे अपना मोबाइल नंबर साझा करें।':'May the assigned team call you about this complaint? Sharing your mobile number below is optional.');
+        turn.reply.contactChoice=state.language==='ur'?'اپنا نمبر شیئر کریں':uiLanguage(state.language)==='hi'?'अपना नंबर साझा करें':'Share my number';
+        turn.reply.text+='\n\n'+(state.language==='ur'?'شکایت کے بارے میں افسر کس موبائل نمبر پر رابطہ کر سکتے ہیں؟ چاہیں تو نیچے اپنا نمبر شیئر کریں۔':uiLanguage(state.language)==='hi'?'इस शिकायत के लिए अधिकारी आपसे किस मोबाइल नंबर पर संपर्क कर सकते हैं? चाहें तो नीचे अपना नंबर साझा करें।':'Which mobile number can the assigned officer use to contact you about this complaint? You can share yours below or skip this step.');
       }
       else turn.record.owner=webOwner(session);
       await insertComplaint(tx, turn.record);
@@ -391,6 +409,7 @@ export async function sendTurn(session, requestId, message, action, input) {
         row.data.owner=webOwner(session);
         row.data.voiceRef=turn.reply.ticket.id;
         turn.reply.ticket.telegramLinked=Boolean(row.data.contact);
+        turn.reply.ticket.callbackSaved=Boolean(row.data.callback);
         turn.reply.ticket.copyLinked=Boolean(row.data.copyContact);
         if (!row.data.follow && !row.data.feedback && !['Resolved','Not confirmed'].includes(row.data.status))
           schedule(row.data,Date.parse(estimate(row.data)) || now);

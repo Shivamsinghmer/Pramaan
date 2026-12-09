@@ -312,3 +312,29 @@
 .staff .demo-roles button:hover,.staff .switch-desk:hover {border-color:var(--deep);background:var(--tint)}
 @media(max-width:940px){.demo-roles button svg:last-child{display:none}.staff .demo-roles button{gap:7px;padding:10px}}
 @media(max-width:390px){.demo-roles button svg:first-child{display:none}.staff .demo-roles button{justify-content:center}}
+.duplicate-comparison {
+  padding-bottom:20px;
+  margin-bottom:18px;
+  border-bottom:1px solid var(--line);
+}
+.duplicate-comparison h2 {margin:0 0 6px}
+.duplicate-comparison > p {color:var(--subtext);margin:4px 0}
+.duplicate-comparison > p svg {display:inline;vertical-align:text-bottom}
+.duplicate-members {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  gap:10px;
+  margin:14px 0 10px;
+}
+.staff .duplicate-members button {
+  display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+  padding:14px;text-align:start;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--radius);
+}
+.staff .duplicate-members button[aria-pressed=true] {border-color:var(--accent);background:var(--tint)}
+.duplicate-members strong {font:600 12px var(--font-mono);overflow-wrap:anywhere}
+.duplicate-members span {font-weight:400;line-height:1.5}
+.duplicate-members b {margin-top:auto;padding-top:6px;font-size:12px}
+.staff .approval-notice {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.approval-notice div {flex:1;min-width:min(220px,100%)}
+.approval-notice .secondary {white-space:nowrap}

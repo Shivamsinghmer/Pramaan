@@ -97,7 +97,10 @@ svg,.mark {flex:none;vertical-align:middle}
 .message-button {border:1px solid var(--line);color:var(--ink)}
 .message-button:hover {border-color:var(--edge);background:var(--tint)}
 .mic-button,.send-button {height:42px;width:42px}
-.mic-button {margin-left:auto;color:var(--subtext)}
+.mic-button {position:relative;margin-left:auto;color:var(--subtext);touch-action:none;user-select:none;-webkit-touch-callout:none}
+.mic-hint {display:none;position:absolute;z-index:2;right:0;bottom:calc(100% + 7px);width:max-content;max-width:min(240px,65vw);padding:6px 10px;border-radius:var(--radius);background:var(--ink);color:var(--surface);font-size:13px;line-height:1.45;pointer-events:none}
+.mic-button:is(:focus-visible,[aria-pressed=true],[aria-busy=true]) .mic-hint,.mic-hint[data-prompt=true] {display:block}
+@media(hover:hover){.mic-button:enabled:hover .mic-hint {display:block}}
 .mic-button:hover,.mic-button[aria-pressed=true] {background:var(--tint);color:var(--accent)}
 .mic-button[aria-pressed=true] {box-shadow:0 0 0 5px var(--halo)}
 .send-button {background:var(--accent);color:var(--foreground-on-orange);box-shadow:var(--shadow-xs)}
@@ -414,3 +417,20 @@ svg,.mark {flex:none;vertical-align:middle}
   .chat-room .shortcuts {gap:6px;margin-top:10px}
 }
 @media(max-height:540px){.chat-welcome {display:none}.chat-room .chat-main {justify-content:flex-end}.chat-room .chat-heading {padding-block:4px}.chat-page {--header-height:48px}}
+
+.sent-photo { margin:0 0 .65rem; max-width:100%; }
+.sent-photo img { display:block; width:min(16rem,100%); max-height:13rem; object-fit:contain; border-radius:10px; }
+.sent-photo figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; font-size:.8rem; margin-top:.35rem; }
+.sent-photo button { color:inherit; text-decoration:underline; padding:.2rem; }
+
+.resident:not(:lang(en)) :is(h1,h2,h3,.hero-description,.walk-steps strong,.voice-languages) { letter-spacing:normal; line-height:1.4; }
+.resident:not(:lang(en)) .hero h1 { font-size:clamp(34px,5vw,70px); }
+.resident[dir=rtl] .voice-languages span { border:0; border-inline-start:1px solid var(--line); padding-inline:10px 0; }
+.resident[dir=rtl].chat-page .voice-languages {margin-inline:auto 0}
+.resident[dir=rtl] .walk-steps button {text-align:start}
+
+.services { position:relative; }
+.resident[dir=rtl] .services-list { margin-inline:0; }
+.resident[dir=rtl] .site-header .theme-switch {margin-inline:auto 6px}
+.resident[dir=rtl] .site-header nav {inset-inline-end:16px;right:auto}
+.resident[dir=rtl] .composer-buttons .mic-button {margin-inline:auto 0}

@@ -1,6 +1,7 @@
+import { languages, localQuestion, serviceQuestion, uiLanguage } from '../shared/chat-languages.mjs';
 import { localClassification, signals } from './triage.mjs';
 import { dateLabel } from './followups.mjs';
-import { advance, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
+import { advance, editDraft, editPrompt, interview, languageOf, optional, question, skipLabel, summary, filingDetails } from './interview.mjs';
 import { refusesFiling, unsafeInstruction } from './intake.mjs';
 
 const copy = {
@@ -95,6 +96,7 @@ export function containsPrivateDetails(text) {
 
 const dangerButton={en:'Immediate danger',hi:'अभी खतरा है',ur:'فوری خطرہ ہے'};
 const privateButton={en:'Keep this restricted',hi:'शिकायत गोपनीय रखें',ur:'شکایت خفیہ رکھیں'};
+const aliases=new Map([['हिन्दी','hi'],['उर्दू','ur'],['अंग्रेज़ी','en'],['अंग्रेजी','en'],['ब्रज','bra'],['बुन्देली','bns']]);
 const startActions = [`${copy.hi.report} / ${copy.en.report}`, `${copy.hi.track} / ${copy.en.track}`];
 const commands = {
   'نئی شکایت':'report','شکایت کی صورت حال':'track','شکایت درج کریں':'confirm','ترمیم کریں':'edit','منسوخ کریں':'cancel',
@@ -175,9 +177,10 @@ function checkVoice(state,t) {
 function prompt(state, t) {
   if (state.lookup || state.step === 'reference') return { text: t.lookup, choices: [t.cancel] };
   if (state.step === 'voiceCheck') return checkVoice(state,t);
+  if (state.step === 'correct') return editPrompt(state);
   if (state.step === 'review') return review(state, t);
-  if (optional(state.step) || state.step==='location') return {question:state.step,text:question(state),choices:optional(state.step)?[skipLabel(state),t.cancel]:[t.cancel]};
-  if (state.step === 'description') return { text: t.description, choices: [t.cancel] };
+  if (optional(state.step) || state.step==='location') return {question:state.step,text:localQuestion(state.dialect,state.step)||question(state),choices:optional(state.step)?[skipLabel(state),t.cancel]:[t.cancel]};
+  if (state.step === 'description') return { text: localQuestion(state.dialect,'description')||t.description, choices: [t.cancel] };
   return { text: t.menu, choices: [t.report, t.track] };
 }
 
@@ -195,9 +198,10 @@ export const photoReview = state => review(state,copy[state.language]||copy.en);
 export async function nextTelegramTurn(state, raw, { findComplaint, prepareComplaint }, { voice = false, detectedLanguage } = {}) {
   const message = raw.normalize('NFKC').trim();
   const normalized = message.toLowerCase().replace(/[.!?।]+$/, '');
-  const languageChoice = /^(?:urdu|اردو|उर्दू)$/iu.test(normalized)?'ur':/^(?:हिंदी|हिन्दी)(?: में)?$|^hindi(?:,? please)?$/.test(normalized) ? 'hi'
-    : /^(?:अंग्रेज़ी|अंग्रेजी)(?: में)?$|^english(?:,? please)?$/.test(normalized) ? 'en' : null;
-  const language = languageChoice || state.language || detectedLanguage || languageOf(message);
+  const name=normalized.replace(/(?: में(?: बात (?:करेंगे|करना है|करें))?|,? please)$/u,'');
+  const languageChoice=languages.find(([,native,label])=>[native.normalize('NFKC').toLowerCase(),label.toLowerCase()].includes(name))?.[0]
+    || aliases.get(name);
+  const language = languageChoice ? uiLanguage(languageChoice) : state.language || detectedLanguage || languageOf(message);
   const t = copy[language];
   const current = { ...state };
   if (!current.language && (detectedLanguage || language!=='en' && !message.includes(' / '))) current.language = language;
@@ -207,22 +211,21 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     : /^(?:मुझे )?(?:एक )?नई शिकायत (?:दर्ज )?करनी है$|^(?:i (?:want|need) to )?(?:file|register|report) (?:a |an )?(?:new )?(?:complaint|issue)$/iu.test(normalized) ? 'report' : undefined;
   const reference = message.match(referencePattern)?.[0].toUpperCase();
 
+  if ((command === 'start' && !reference) || ['नमस्कार','سلام'].includes(normalized)) {
+    return { state: {...state}, reply: {
+      text: 'नमस्ते, मैं प्रमाण हूँ। आप किस भाषा या बोली में बात करना चाहेंगे?\nWhich language would you prefer?\nآپ کس زبان میں بات کرنا چاہیں گے؟',
+      choices: languages.map(([,native])=>native),
+    }};
+  }
   if (languageChoice) {
+    current.dialect=languageChoice;
     current.language = language;
     current.speechLanguage = language;
+    if(!current.step&&!current.lookup) return {state:current,reply:{text:serviceQuestion(languageChoice),choices:[t.report,t.track]}};
     return { state: current, reply: prompt(current, t) };
   }
   if (command === 'cancel' || refusesFiling(message)) {
     return { state: { language: current.language }, reply: { text: t.cancelled, choices: [t.report, t.track] } };
-  }
-  if (command === 'start' && !current.language) {
-    return { state: current, reply: {
-      text: `${copy.hi.welcome}\n${copy.hi.menu}\n\n${copy.en.welcome}\n${copy.en.menu}`,
-      choices: [...startActions, 'हिंदी', 'English', 'اردو'],
-    } };
-  }
-  if (command === 'start') {
-    return { state: current, reply: { text: `${t.welcome}\n\n${t.menu}`, choices: [t.report, t.track] } };
   }
   if (command === 'help') {
     const next = prompt(current, t);
@@ -257,10 +260,18 @@ export async function nextTelegramTurn(state, raw, { findComplaint, prepareCompl
     const next = { ...current, lookup: true };
     return { state: next, reply: prompt(next, t) };
   }
+  if (!current.lookup && (!command || command==='edit' || current.step==='correct' && command==='confirm')) {
+    const edit=editDraft(current,command==='confirm'?'':message,{begin:command==='edit',danger});
+    if (edit) {
+      const reply=edit.reply || review(edit.state,t);
+      if (danger) reply.text=t.emergency+'\n\n'+reply.text;
+      return {state:edit.state,reply};
+    }
+  }
   if (command === 'report' || command === 'edit') {
     delete current.lookup;
     if (command === 'edit' || !current.step || current.step === 'reference') {
-      return { state: { language: current.language, restricted:current.restricted, flagged:current.flagged, step: 'description' }, reply: { text: t.description, choices: [t.cancel] } };
+      return { state: { language: current.language, restricted:current.restricted, flagged:current.flagged, step: 'description' }, reply: { text: localQuestion(current.dialect,'description')||t.description, choices: [t.cancel] } };
     }
     return { state: current, reply: prompt(current, t) };
   }

@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import {translator} from './resident-copy.mjs';
 import { useTheme } from './theme-toggle';
 import { useMotionPaused } from './use-motion-paused';
 import { VoiceRing } from 'voice-ring';
 import { AudioLines, Phone, PhoneOff } from './icons';
 import { manageCallAudio } from './sarvam-audio.mjs';
+import { voiceGreeting } from '../shared/chat-languages.mjs';
 import { checkFiling, receiptGuard } from './voice-filing.mjs';
 
 const statusLabels = {
@@ -19,9 +21,11 @@ const callEndedNotice = 'Call ended.';
 const unverified = 'शिकायत दर्ज होने की पुष्टि नहीं हुई। इस कॉल के नंबर पर भरोसा न करें। Web chat में स्थिति जाँचें। Filing unverified. Check the status in web chat before trying again.';
 const verified = 'शिकायत दर्ज हो गई है। अपना नंबर और पिन सुरक्षित रखें। कॉल वापस पाने के लिए वेब चैट में स्थिति जाँचकर मोबाइल नंबर जोड़ें। Complaint saved. Keep your tracking number and PIN private. To request a callback, verify them in web chat and add your mobile number.';
 const interruptedNotice = 'The call connection closed. Start a new call or continue in web chat.';
-const greeting = 'नमस्ते, मैं प्रमाण हूँ, कानपुर नगर का शिकायत सहायक। क्या आप नई शिकायत दर्ज करना चाहते हैं या पहले से दर्ज शिकायत की स्थिति जानना चाहते हैं?';
-
-export default function SarvamCall({ config, onActiveChange }) {
+export default function SarvamCall({ config, onActiveChange, language }) {
+  const tr=translator(language);
+  const labels=tr(statusLabels,
+    {connecting:'कनेक्ट हो रहा है…',connected:'कॉल जुड़ गई',listening:'सुन रहे हैं…',speaking:'प्रमाण बोल रहा है…',finishing:'कॉल पूरी हो रही है…'},
+    {connecting:'رابطہ ہو رہا ہے…',connected:'کال مل گئی',listening:'سن رہے ہیں…',speaking:'پرمان بول رہا ہے…',finishing:'کال ختم ہو رہی ہے…'});
   const session = useRef(null);
   const paused = useMotionPaused();
   const theme = useTheme();
@@ -97,7 +101,7 @@ export default function SarvamCall({ config, onActiveChange }) {
         config: {
           ...config,
           interaction_type: InteractionType.CALL,
-          initial_bot_message: greeting,
+          initial_bot_message: voiceGreeting,
           user_identifier_type: 'custom',
           user_identifier: crypto.randomUUID(),
           input_sample_rate: 16000,
@@ -173,16 +177,16 @@ export default function SarvamCall({ config, onActiveChange }) {
       <VoiceRing size={136} state={ringState} theme={theme} paused={paused} />
       <AudioLines size={32}/>
     </div>
-    <p>Speak after Pramaan finishes. Look for <strong>Listening…</strong> before you answer.</p>
+    <p>{tr('Wait until you see “Listening…” before you answer.','प्रमाण के बोलने के बाद “सुन रहे हैं…” दिखने पर जवाब दें।','پرمان کی بات ختم ہونے پر ”سن رہے ہیں…“ دیکھ کر جواب دیں۔')}</p>
     {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label="Call transcript">
       {lines.map(({ role, content }, index) => <div key={index} className={`turn ${role === 'user' ? 'turn--user' : 'turn--assistant'}`}>
         <div className="bubble"><strong>{role === 'user' ? 'You' : 'Pramaan'}</strong><div>{content}</div></div>
       </div>)}
     </div>}
-    <p role="status">{statusLabels[status] || notice}</p>
+    <p role="status">{labels[status] || notice}</p>
     {filing && <p role="status"><strong>{filing}</strong></p>}
     {status === 'idle'
-      ? <button className="primary" onClick={start}><Phone size={16} /> Start Sarvam call</button>
-      : <button className="primary end-call" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> End call</button>}
+      ? <button className="primary" onClick={start}><Phone size={16} /> {tr('Start Sarvam call','कॉल शुरू करें','کال شروع کریں')}</button>
+      : <button className="primary end-call" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> {tr('End call','कॉल बंद करें','کال بند کریں')}</button>}
   </div>;
 }

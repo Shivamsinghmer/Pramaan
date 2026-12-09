@@ -87,13 +87,18 @@ test('funding and tasks require notes, prevent early closure and protect residen
   const fund = (await visit(water,input)).requests[0];
   const task = (await visit(water,{action:'request',kind:'task',complaint,reason:'Arrange site inspection'})).requests[0];
   const move = (await visit(water,{action:'request',kind:'transfer',destination:power,complaint,reason:'Check supply line'})).requests[0];
+  const alertIds=async()=>(await visit('head',{action:'approval-alerts'})).ids.filter(id=>[fund.id,task.id,move.id].includes(id)).sort();
+  assert.deepEqual(await alertIds(),[fund.id,task.id,move.id].sort());
+  await visit(water,{action:'approval-alerts'},403);
   const decide = { action:'decide',id:move.id,complaint,state:'approved',decision:'Proceed as requested' };
   await visit('head',decide,409);
   await visit(water,{action:'progress',complaint,status:'Resolved'},400);
   await visit('head',{...decide,id:fund.id,decision:' '},400);
   await visit('head',{...decide,id:fund.id});
+  assert.deepEqual(await alertIds(),[task.id,move.id].sort());
   await visit('head',{...decide,id:task.id});
   await visit('head',{...decide,state:'rejected'});
+  assert.deepEqual(await alertIds(),[]);
   const ticket = await complaintUpdate(complaint);
   assert.equal(ticket.status,'Queued for review');
   assert.doesNotMatch(JSON.stringify(ticket),/4000|Proceed|Replace broken/);
@@ -123,13 +128,23 @@ async function newWeb() {
 async function requestStatus(complaint,proposed,photo) {
   const input={action:'request',complaint,kind:'status',reason:'Test site inspection completed',proposed,photo};
   const result=await visit(water,input);
-  const request=result.requests.find(r=>r.complaint===complaint && r.state==='pending');
-  assert.notEqual((await complaintUpdate(complaint)).status,proposed);
+  const request=result.requests.find(r=>r.complaint===complaint && r.proposed===proposed && r.state==='approved' && !r.reviewer);
+  assert.equal((await complaintUpdate(complaint)).status,proposed);
   return request.id;
 }
 const approveStatus=(complaint,id)=>visit('head',{action:'decide',id,complaint,state:'approved',decision:'Reviewed the site report'});
+test('a visit photo is visible in history and completion requires its own evidence',async()=>{
+  const {complaint}=await newWeb();
+  const photo=(await sharp({create:{width:18,height:12,channels:3,background:'blue'}}).png().toBuffer()).toString('base64');
+  const posted=await visit(water,{action:'request',complaint,kind:'status',proposed:'Site visited',reason:'Initial site inspection',photo});
+  const visitNote=posted.requests.find(r=>r.complaint===complaint);
+  assert.equal(visitNote.hasEvidence,true);
+  assert.ok((await visit(water,{action:'evidence',id:visitNote.id})).photo);
+  await visit(water,{action:'request',complaint,kind:'status',proposed:'Awaiting confirmation',reason:'Repair completed'},400);
+  assert.equal((await complaintUpdate(complaint)).status,'Site visited');
+});
 async function complete(complaint) {
-  await approveStatus(complaint,await requestStatus(complaint,'In progress'));
+  await requestStatus(complaint,'In progress');
   const input={action:'request',complaint,kind:'status',reason:'New tap fitted',proposed:'Awaiting confirmation'};
   await visit(water,input,400);
   await visit(water,{...input,photo:'this-is-not-a-real-photo'},400);
@@ -138,13 +153,13 @@ async function complete(complaint) {
   const photo=await visit('head',{action:'evidence',id});
   assert.equal((await sharp(Buffer.from(photo.photo,'base64')).metadata()).format,'jpeg');
   await visit(power,{action:'evidence',id},404);
-  await approveStatus(complaint,id);
+  await visit('head',{action:'decide',id,complaint,state:'approved',decision:'Already posted by officer'},409);
   const ticket=await complaintUpdate(complaint);
   assert.equal(ticket.status,'Awaiting confirmation');
   assert.equal(ticket.photo,undefined);
   assert.equal(ticket.owner,undefined);
 }
-test('only the originating web resident can confirm after evidence and head review',async()=>{
+test('only the originating web resident can confirm after officer evidence',async()=>{
   const {session,complaint}=await newWeb();
   await complete(complaint);
   const [q]=(await webInbox([session])).questions;
@@ -158,14 +173,22 @@ test('negative confirmation asks why, escalates the site issue and cannot be rep
   const {session,complaint}=await newWeb();
   await complete(complaint);
   const [q]=(await webInbox([session])).questions;
+  const revision=async()=>(await visit('head',{action:'approval-alerts'})).disputeRevision;
+  const before=await revision();
   const [reason]=(await webInbox([session],q.code,'no')).questions;
+  const disputed=await revision();
+  assert.notEqual(disputed,before);
   assert.equal(reason.phase,'reason');
   assert.equal((await webInbox([session],q.code,'fixed')).accepted,false);
-  await webInbox([session],reason.code,'absent');
-  const item=(await visit('head')).cases.find(c=>c.id===complaint);
+  assert.equal((await webInbox([session],reason.code,'detail',Date.now(),'My phone is 9876543210')).accepted,false);
+  await webInbox([session],reason.code,'detail',Date.now(),'The tap is still dry after the visit.');
+  const dashboard=await visit('head');
+  assert.notEqual(dashboard.disputeRevision,disputed);
+  assert.equal(await revision(),dashboard.disputeRevision);
+  const item=dashboard.cases.find(c=>c.id===complaint);
   assert.equal(item.status,'Disputed');
-  assert.equal(item.feedback,'No officer visited');
-  assert.ok(item.alert);
+  assert.equal(item.feedback,'The tap is still dry after the visit.');
+  assert.match(item.alert,/still dry/);
 });
 test('overdue work prompts the resident and unanswered notifications stop at five',async()=>{
   const {session,complaint,due}=await newWeb();
@@ -360,7 +383,7 @@ test('silence after an explicit dispute cannot erase the objection',async()=>{
   assert.match(item.alert,/disputes/);
   assert.equal(item.attempts,5);
 });
-test('a pending progress update cannot override a newer report of no visit',async()=>{
+test('a previously posted progress update cannot override a newer report of no visit',async()=>{
   const {session,complaint,due}=await newWeb();
   const id=await requestStatus(complaint,'Site visited');
   const [q]=(await webInbox([session],null,null,due)).questions;
@@ -368,5 +391,52 @@ test('a pending progress update cannot override a newer report of no visit',asyn
   const decision={action:'decide',id,complaint,state:'approved',decision:'Inspected the original request'};
   await visit('head',decision,409);
   assert.equal((await complaintUpdate(complaint)).status,'Disputed');
-  await visit('head',{...decision,state:'rejected'});
+  await visit('head',{...decision,state:'rejected'},409);
+});
+
+test('an officer sees related reports and each resident verifies only their own repair',async()=>{
+  const ids=[], owners=[];
+  for (const [i,site] of ['Ward 17 library gate','Near the ward 17 library gate','Ward 19 library gate'].entries()) {
+    const owner=randomUUID();
+    const turn=(text,action)=>sendTurn('web:'+owner,randomUUID(),text,action);
+    await turn('','report');
+    await turn(i===0?'The handpump is dry':'The hand pump has stopped supplying drinking water');
+    await turn('Govind Nagar');
+    await turn(site);
+    await turn('For a week');
+    await turn('People buy water');
+    const {ticket}=await turn('','submit');
+    owners.push(owner); ids.push(ticket.id);
+  }
+  const cases=(await visit(water)).cases;
+  assert.deepEqual(cases.find(c=>c.id===ids[0]).related.ids,[ids[1]]);
+  assert.deepEqual(cases.find(c=>c.id===ids[1]).related.ids,[ids[0]]);
+  assert.equal(cases.find(c=>c.id===ids[2]).related,undefined);
+  assert.equal((await complaintUpdate(ids[0])).related,undefined);
+  await complete(ids[0]);
+  const [q]=(await webInbox([owners[0]])).questions;
+  assert.equal((await webInbox([owners[1]],q.code,'fixed')).accepted,false);
+  await webInbox([owners[0]],q.code,'fixed');
+  assert.equal((await complaintUpdate(ids[0])).status,'Resolved');
+  assert.notEqual((await complaintUpdate(ids[1])).status,'Resolved');
+  assert.equal((await visit(water)).cases.find(c=>c.id===ids[1]).related,undefined);
+});
+
+test('a written Telegram dispute is bound to the specific resident and question',async()=>{
+  const session='telegram:40251';
+  for(const text of ['English','/report','The drinking water tap is broken','Govind Nagar','Near the park gate','Three days','A few households','Submit complaint'])
+    await sendTurn(session,randomUUID(),text);
+  const {rows:[row]}=await store.query("SELECT id FROM pramaan_complaints WHERE data->>'contact'=$1",[session]);
+  await complete(row.id);
+  let prompt;
+  await runFollowups((_,p)=>{prompt=p;},Date.now(),1,row.id);
+  const reason=await telegramFeedback(session,prompt.choices[1]);
+  const detail='The officer visited, but the replacement pipe leaks.';
+  assert.equal(await telegramFeedback(session,detail),null);
+  assert.match((await telegramFeedback('telegram:40252',detail,reason.text)).text,/no longer active/);
+  assert.match((await telegramFeedback(session,detail,reason.text)).text,/recorded/);
+  assert.match((await telegramFeedback(session,detail,reason.text)).text,/no longer active/);
+  const item=(await visit('head')).cases.find(c=>c.id===row.id);
+  assert.equal(item.status,'Disputed');
+  assert.ok(item.alert.includes(detail));
 });

@@ -13,6 +13,10 @@ const icons = { priority:ShieldCheck,status:Check, transfer: ArrowRightLeft, fun
 const priorities = { emergency: 'Emergency', urgent: 'Urgent', 'time-sensitive': 'Time-sensitive', routine: 'Routine' };
 const stamp = value => value ? new Date(value).toLocaleString('en-IN', { day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata' }) : 'Date unavailable';
 const rupees = value => '₹' + value.toLocaleString('en-IN');
+const approvalAlert = r => r.state==='pending' && ['funding','transfer','task'].includes(r.kind);
+const approvalMessage = r => r.kind==='transfer' ? r.author+' requested a transfer to '+r.destination+'.' :
+  r.kind==='funding' ? r.author+' requested '+rupees(r.amount)+' in funding.' : r.author+' requested approval for a task.';
+const stateLabel=r=>r.kind==='status' && r.state==='approved' && !r.reviewer?'Posted':r.state;
 const requestTitle = r => r.kind === 'priority' ? 'Priority review · '+priorities[r.proposed] : r.kind === 'status' ? (r.proposed==='Awaiting confirmation'?'Work completed · evidence attached':r.proposed) : r.kind === 'transfer' ? 'Transfer to ' + r.destination :
   r.kind === 'funding' ? rupees(r.amount) + ' requested' : 'Task approval';
 
@@ -20,15 +24,18 @@ function RequestForm({ item, desks, pending, send, busy }) {
   const [kind, choose] = useState('status');
   const [stage,setStage] = useState('');
   const [error,setError] = useState('');
-  const waiting = pending.some(r => r.kind === kind);
+  const completing = stage==='Awaiting confirmation';
+  const waiting = kind !== 'status' && pending.some(r => r.kind === kind);
   return <form className="staff-form" onSubmit={async e => {
     e.preventDefault();
     const form = e.currentTarget;
     const fields = Object.fromEntries(new FormData(form));
     if (kind === 'funding') fields.amount = Number(fields.amount);
     setError('');
+    if (fields.photo && !fields.photo.name) delete fields.photo;
+    if (kind==='status' && completing && !fields.photo) return setError('Attach a photo of the completed work.');
     if (fields.photo) {
-      if (!fields.photo.size || fields.photo.size>2*1024*1024) return setError('Choose a photo up to 2 MB.');
+      if (!fields.photo.size || fields.photo.size>2*1024*1024) return setError('Choose a non-empty photo up to 2 MB.');
       try {
         const reader=new FileReader();
         fields.photo=await new Promise((resolve,reject)=>{
@@ -38,32 +45,32 @@ function RequestForm({ item, desks, pending, send, busy }) {
         });
       } catch { return setError('Cannot read this photo. Choose another.'); }
     }
-    if (await send({ action:'request', complaint:item.id, kind, ...fields }, 'Sent to the district head.')) {
+    if (await send({ action:'request', complaint:item.id, kind, ...fields }, kind==='status' ? (stage==='Awaiting confirmation'?'Completion recorded. Resident verification requested.':'Progress posted.') : 'Sent to the district head.')) {
       form.reset(); setStage('');
     }
   }}>
-    <h3>Request district approval</h3>
+    <h3>{kind==='status'?'Post a case update':'Request district approval'}</h3>
     <div className="kind-tabs" role="group" aria-label="Request type" style={{'--active-index':Object.keys(types).indexOf(kind)}}><span className="selected-kind" aria-hidden="true"/>{Object.entries(types).map(([key,label]) => {
       const Icon = icons[key];
       return <button type="button" key={key} aria-pressed={kind === key} onClick={() => {choose(key);setError('');}}><Icon size={16}/>{label}</button>;
     })}</div>
     {waiting ? <p>This request is awaiting a decision. See the history below.</p> : <>
-      {kind==='status' && <label>Proposed update<select name="proposed" required value={stage} onChange={e=>setStage(e.target.value)}>
+      {kind==='status' && <label>Work status<select name="proposed" required value={stage} onChange={e=>setStage(e.target.value)}>
         <option value="" disabled>Choose an update</option>
         <option>Site visited</option><option>In progress</option>
-        {['Site visited','In progress'].includes(item.status) && <option value="Awaiting confirmation">Work completed — ask resident to confirm</option>}
+        <option value="Awaiting confirmation">Work completed — ask resident to confirm</option>
       </select></label>}
-      {kind==='status' && stage==='Awaiting confirmation' && <label>Completion photo · up to 2 MB
-        <input type="file" required name="photo" accept="image/jpeg,image/png,image/webp"/>
-        <small>Avoid faces, documents and personal details. The district head will review this photo.</small></label>}
+      {kind==='status' && <label>{completing?'Completion photo (required)':'Site photo (optional)'}
+        <input type="file" required={completing} name="photo" accept="image/jpeg,image/png,image/webp" onChange={()=>setError('')}/>
+        <small>{completing?'Show the completed work. The resident will be asked to confirm the repair.':'A photo of the finished work is required when you mark the work completed.'} JPEG, PNG or WebP, up to 2 MB.</small></label>}
       {error && <p role="alert">{error}</p>}
       {kind === 'transfer' && <label>Receiving desk<select name="destination" required defaultValue="">
         <option value="" disabled>Choose a desk</option>
         {Object.entries(desks).filter(([,label]) => label !== item.desk).map(([id,label]) => <option value={id} key={id}>{label}</option>)}
       </select></label>}
       {kind === 'funding' && <label>Amount in rupees<input type="number" name="amount" required min="1" max="999999999" step="1" placeholder="Enter whole rupees"/></label>}
-      <label key={kind}>{kind === 'task' ? 'Task and reason' : 'Reason for request'}<textarea name="reason" required minLength={5} maxLength={600} placeholder="Describe what is needed and why. Leave out private details."/></label>
-      <button className="primary" disabled={busy}>Send for approval <ArrowRight size={16}/></button>
+      <label key={kind}>{kind === 'status' ? 'What changed?' : kind === 'task' ? 'Task and reason' : 'Reason for request'}<textarea name="reason" required minLength={5} maxLength={600} placeholder={kind==='status'?'Describe the visit or work completed.':'Describe what is needed and why. Leave out private details.'}/></label>
+      <button className="primary" disabled={busy}>{kind==='status' ? (stage==='Awaiting confirmation'?'Submit completion evidence':'Post update') : 'Send for approval'} <ArrowRight size={16}/></button>
     </>}
   </form>;
 }
@@ -72,12 +79,12 @@ function Request({ request:r, head, send, busy, blocked }) {
   const Icon = icons[r.kind];
   const [photo,setPhoto]=useState('');
   return <article className="staff-request">
-    <div className="staff-row"><strong><Icon size={17}/>{requestTitle(r)}</strong><span className={'pill '+r.state}>{r.state}</span></div>
+    <div className="staff-row"><strong><Icon size={17}/>{requestTitle(r)}</strong><span className={'pill '+r.state}>{stateLabel(r)}</span></div>
     <small>{r.source} · {r.author} · {stamp(r.created)}</small>
     <p>{r.reason}</p>
-    {r.proposed==='Awaiting confirmation' && <><button className="secondary" disabled={busy}
+    {r.hasEvidence && <><button className="secondary" disabled={busy}
       onClick={async()=>setPhoto(photo?'':(await send({action:'evidence',id:r.id}))?.photo || '')}>{photo?'Hide photo':'View evidence'}</button>
-      {photo && <img className="my-3 max-h-80 rounded-lg" alt="Officer completion evidence" src={'data:image/jpeg;base64,'+photo}/>}</>}
+      {photo && <img className="my-3 max-h-80 rounded-lg" alt={r.proposed==='Awaiting confirmation'?'Officer completion evidence':'Officer site evidence'} src={'data:image/jpeg;base64,'+photo}/>}</>}
     {r.decision && <div className="verdict"><b>{r.reviewer} · {stamp(r.decided)}</b><p>{r.decision}</p></div>}
     {head && r.state === 'pending' && <form onSubmit={e => {
       e.preventDefault();
@@ -130,6 +137,36 @@ function Workload({loads,desks,openOfficer}) {
   </section>;
 }
 
+// Keep the server's queue order. Only IDs visible to this officer enter a group.
+function groupQueue(cases) {
+  const groups=[], byId=new Map();
+  for (const report of cases) {
+    let group=byId.get(report.id);
+    if (!group) {
+      group=[];
+      groups.push(group);
+      for (const id of report.related?.ids || []) byId.set(id,group);
+    }
+    group.push(report);
+  }
+  return groups;
+}
+
+function CompareReports({reports,active,select}) {
+  return <section className="duplicate-comparison" aria-label="Possible duplicate reports">
+    <h2>{active.related.issue}</h2>
+    <p>{reports.length} possible duplicate reports · {active.location}</p>
+    {active.site && <p><MapPin size={14}/> {active.site}</p>}
+    <div className="duplicate-members">{reports.map(report=>
+      <button type="button" key={report.id} aria-pressed={report.id===active.id} onClick={()=>select(report.id)}>
+        <strong>{report.id}</strong><small>{stamp(report.createdAt)} · {report.status}</small>
+        <span dir="auto">{report.description}</span>
+        <b>{report.id===active.id?'Selected report':'Select report'}</b>
+      </button>)}</div>
+    <small>Updates and evidence apply to the selected report. Each resident confirms their own resolution.</small>
+  </section>;
+}
+
 function Dashboard({ data, send, busy, openDemo, initialCase }) {
   const { user, cases, requests, desks, loads } = data;
   const [tab, setTab] = useState(user.demo ? 'all' : 'queue');
@@ -138,27 +175,36 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
   const [priority, filter] = useState('');
   const pending = requests.filter(r => r.state === 'pending');
   const open = cases.filter(c => c.status !== 'Resolved');
+  const queue=groupQueue(open);
+  const all=user.demo ? groupQueue(cases) : [];
   const next = open.find(c=>c.status!=='Awaiting confirmation');
   const awaiting = new Set(pending.map(r => r.complaint));
   const resolved=cases.filter(c=>c.status==='Resolved');
-  const approvals=open.filter(c=>awaiting.has(c.id));
+  const approvals=cases.filter(c=>awaiting.has(c.id));
   const decisions=requests.filter(r=>r.state!=='pending');
-  const alerts=open.filter(c=>c.alert);
+  const approvalAlerts=user.head ? pending.filter(approvalAlert) : [];
+  const caseById=new Map(cases.map(c=>[c.id,c]));
+  const alerts=[...approvalAlerts.map(r=>({...r,approval:true,priority:caseById.get(r.complaint)?.priority})),...open.filter(c=>c.alert)];
+  const latestApproval=approvalAlerts[0];
   const emergency=open.filter(c=>c.priority==='emergency');
   const [owner,setOwner]=useState('');
   const [funding,setFunding]=useState(false);
   const funds=pending.filter(r=>r.kind==='funding');
   const tabs=[
-    ...(user.demo?[['all','All cases',ClipboardList,cases]]:[]),
-    ['queue',user.head?'District queue':'My queue',Inbox,open],
+    ...(user.demo?[['all','All cases',ClipboardList,all]]:[]),
+    ['queue',user.head?'District queue':'My queue',Inbox,queue],
     ['pending',user.head?'Approvals':'Awaiting approval',DocumentCheck,approvals],
-    ['alerts','Alerts',Bell,alerts],['history','Decisions',FileSearch,decisions],['resolved','Resolved',Check,resolved],
+    ['alerts','Alerts',Bell,alerts],['history','Activity',FileSearch,decisions],['resolved','Resolved',Check,resolved],
     ...(user.head?[['workload','Workload',UserLock,loads]]:[]),
   ];
   const [,title,,rows]=tabs.find(([key])=>key===tab);
-  const visible=rows.filter(c=>(!owner||c.officer===owner)&&(!funding||funds.some(f=>f.complaint===c.id))&&
-    (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status,languageNames[c.demoLanguage]].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  const item = visible.find(c => c.id === selected) || visible[0];
+  const grouped=tab==='queue'||tab==='all';
+  const term=query.trim().toLowerCase();
+  const matches=c=>(!owner||c.officer===owner)&&(!funding||funds.some(f=>f.complaint===c.id))&&
+    (!priority||c.priority===priority)&&[c.id,c.complaint,c.location,c.category,c.desk,c.source,c.destination,c.kind,c.state,c.officer,c.description,c.status,c.reason,c.author,c.related?.issue,languageNames[c.demoLanguage]].join(' ').toLowerCase().includes(term);
+  const visible=(grouped?rows:rows.map(r=>[r])).filter(group=>group.some(matches));
+  const activeGroup=visible.find(group=>group.some(c=>c.id===selected)) || visible[0];
+  const item=activeGroup?.find(c=>c.id===selected) || activeGroup?.find(matches);
   const details=useRef(null),list=useRef(null);
   useLayoutEffect(()=>{
     if(details.current) details.current.scrollTop=0;
@@ -198,6 +244,10 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
         <button className="secondary" disabled={busy} onClick={()=>send({action:'load'},'Queue refreshed.')}><RefreshCw size={15}/>Refresh</button>
       </div>
     </div>
+    {latestApproval && <div className="staff-notice approval-notice">
+      <Bell size={18}/><div role="status"><strong>{approvalMessage(latestApproval)}</strong><small>{latestApproval.source} · {latestApproval.complaint}</small></div>
+      <button className="secondary" onClick={()=>navigate('alerts',{id:latestApproval.id})}>Review request</button>
+    </div>}
     <div className="desk-stats">{metrics.map(([label,value,Icon,key,options])=>
       <button key={label} onClick={()=>navigate(key,options)}><span>{label}</span><strong>{value}</strong><i><Icon size={19}/></i></button>)}</div>
     <nav className="desk-nav" aria-label="Workspace">{tabs.map(([key,label,Icon,list])=>
@@ -209,20 +259,28 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
       <section className="queue-panel" aria-label="Case list">
         <div className="queue-heading"><h2>{funding?'Funding requests':owner||title}</h2><span>{visible.length}</span>
           {(query||priority||owner||funding)&&<button onClick={()=>navigate(tab)}>Clear filters</button>}</div>
-        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>search(e.target.value)} placeholder={user.demo?"Search case or language":"Search cases"}/></label>
-        {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>filter(e.target.value)}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
+        <div className="staff-tools"><label><Search size={16}/><input aria-label="Search queue" type="search" value={query} onChange={e=>{search(e.target.value);select('');}} placeholder={user.demo?"Search case or language":"Search cases"}/></label>
+        {tab !== 'history' && <select aria-label="Filter by urgency" value={priority} onChange={e=>{filter(e.target.value);select('');}}><option value="">All priorities</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}</div>
 
         {!visible.length&&<p className="empty-queue">No items in this view</p>}
-        <div ref={list} className="case-list" key={tab+owner+funding+priority+query}>{visible.map(c=><button className="case-row" key={c.id} aria-pressed={c===item} onClick={()=>showCase(c.id)}>
-          <span className="staff-row"><b>{c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || c.state}</span></span>
+        <div ref={list} className="case-list" key={tab+owner+funding+priority+query}>{visible.map(group=>{
+          const c=group[0],multiple=group.length>1;
+          return <button className="case-row" key={c.id} aria-pressed={group===activeGroup} onClick={()=>showCase(group.find(matches).id)}>
+          <span className="staff-row"><b>{multiple?c.related.issue:c.category || requestTitle(c)}</b><span className={'pill '+(c.priority || c.state)}>{priorities[c.priority] || stateLabel(c)}</span></span>
           <span className="queue-address">{c.location || c.complaint}{c.demoLanguage&&<bdi className="report-language">{languageNames[c.demoLanguage].split(' · ')[1]}</bdi>}</span>
           {c.demoLanguage&&<span className="report-preview" lang={c.demoLanguage} dir="auto">{c.description}</span>}
-          <small>{c.category?(c.alert||(awaiting.has(c.id)?'Pending approval':c.status)):c.author} · {stamp(c.createdAt || c.decided)}</small>
-        </button>)}</div>
+          <small>{multiple?group.length+' reports · Possible duplicates':c.related?'Possible duplicate':null}{c.related?' · ':''}{c.category?(c.alert||(awaiting.has(c.id)?'Pending approval':c.status)):c.author} · {stamp(c.createdAt || c.decided || c.created)}</small>
+        </button>})}</div>
       </section>
       <section ref={details} tabIndex={-1} className="case-detail" aria-label="Case details">
+        {activeGroup?.length>1 && <CompareReports reports={activeGroup} active={item} select={select}/>}
         {!item ? <div className="staff-empty"><Inbox size={36}/><h2>{query || priority ? 'No matches' : 'Nothing here yet'}</h2><p>{query || priority ? 'Try changing your search or priority.' : 'Refresh to check for new activity.'}</p></div> :
         tab === 'history' ? <><small>{item.complaint}</small><Request key={item.id} request={item} send={send} busy={busy}/></> :
+        item.approval ? <><h2>District approval requested</h2><p>{approvalMessage(item)}</p>
+          <button className="secondary" onClick={()=>navigate('pending',{id:item.complaint})}>Open case {item.complaint}</button>
+          <Request key={item.id} request={item} head={user.head} send={send} busy={busy}
+            blocked={item.kind==='transfer' && pending.some(r=>r.complaint===item.complaint && r.id!==item.id)}/>
+        </> :
         <div key={item.id} className="desk-reveal">
           <div className="detail-title"><h2>{item.category}</h2><span className={'pill '+item.priority}>{priorities[item.priority]}</span></div>
           <div className="detail-meta"><span className="staff-location"><MapPin size={15}/>{item.location}</span><small>{item.id}</small></div>
@@ -237,10 +295,16 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
           {item.impact && <p>Resident impact · {item.impact}</p>}
           {item.site && <p>Landmark · {item.site}</p>}
           {item.when && <p>Reported timing · {item.when}</p>}
-          <dl className="case-facts">{[['Status',item.status],['Assigned to',item.officer||'Unassigned'],['Department',item.desk],['Estimated completion',stamp(item.dueAt)],['Filed',stamp(item.createdAt)],['Follow-ups',(item.attempts||0)+'/5 · '+(user.demo?'Simulated':item.copyFailed?'Second chat delivery failed':item.telegram?'Telegram linked':item.linked?'Web inbox':'No linked channel')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <dl className="case-facts">{[['Status',item.status],['Assigned to',item.officer||'Unassigned'],['Department',item.desk],['Estimated completion',stamp(item.dueAt)],['Filed',stamp(item.createdAt)],['Follow-ups',(item.attempts||0)+'/5 · '+(user.demo?'Simulated':item.copyFailed?'Second chat delivery failed':item.telegram?(item.phoneEnabled?'Telegram and phone':'Telegram linked'):item.phoneEnabled?'Phone':item.linked?'Web inbox':'No linked channel')],...(item.lastPhoneOutcome?[['Last follow-up call',item.lastPhoneOutcome.replaceAll('_',' ')]]:[])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {item.related && activeGroup.length===1 && <section className="simulation" aria-label="Possible duplicate reports">
+            <h3>Possible duplicate · {item.related.count} other {item.related.count===1?'report':'reports'}</h3>
+            <p>{item.related.issue} · Same locality and reported landmark within the past 14 days.</p>
+            <p>Check the site before coordinating work. Each resident confirms their own resolution.</p>
+            {item.related.ids.map(id=><button type="button" className="secondary" key={id} onClick={()=>navigate('queue',{id})}>View {id}</button>)}
+          </section>}
           {item.alert && <p className="staff-notice error">{item.alert}</p>}
           {item.feedback && <p className="mt-3">Resident response · {item.feedback} · {stamp(item.feedbackAt)}</p>}
-          {item.simulation && !waiting.length && <section className="simulation">
+          {item.simulation && <section className="simulation">
             <h3>Simulate a resident follow-up</h3>
             <p>{item.simulation.text}</p>
             <div className="staff-actions">
@@ -250,11 +314,17 @@ function Dashboard({ data, send, busy, openDemo, initialCase }) {
                   action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,value:choice.value
                 },'Demo follow-up updated.')}>{choice.label}</button>)}
             </div>
+            {item.simulation.detailPrompt && <form className="staff-form" onSubmit={e=>{
+              e.preventDefault();
+              send({action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,
+                value:'detail',detail:new FormData(e.currentTarget).get('detail')},'Resident account added to the district alert.');
+            }}><label>{item.simulation.detailPrompt}<textarea name="detail" required minLength={5} maxLength={600}/></label>
+              <button className="secondary" disabled={busy}>Send resident reply</button></form>}
           </section>}
           {!user.head && !['Resolved','Awaiting confirmation'].includes(item.status) && <>
             <RequestForm {...{item,desks,send,busy}} pending={waiting}/>
           </>}
-          {!!history.length && <h3 className="history-title">Request history</h3>}
+          {!!history.length && <h3 className="history-title">Case history</h3>}
           {history.map(r=><Request key={r.id} request={r} head={user.head} send={reviewRequest} busy={busy} blocked={(r.kind==='transfer'||r.proposed==='Awaiting confirmation') && waiting.length>1}/>)}
         </div>}
       </section>
@@ -300,7 +370,7 @@ function ResidentCallback({complaint,send,busy}){
   const [details,show]=useState();
   return <div className="my-3">
     <button className="secondary" disabled={busy} onClick={async()=>show(details?null:await send({action:'callback',complaint}))}>{details?'Hide number':'View callback number'}</button>
-    {details?.phone&&<p><a href={'tel:'+details.phone}>{details.phone}</a> · {details.source==='telegram'?'Shared via Telegram':'Resident supplied, unverified'}</p>}
+    {details?.phone&&<p><a href={'tel:'+details.phone}>{details.phone}</a> · {details.source==='telegram'?'Shared via Telegram':details.source==='inbound'?'Incoming caller ID':'Resident supplied, unverified'}</p>}
   </div>
 }
 
@@ -351,6 +421,39 @@ export default function Staff() {
   const [data,setData] = useState(null);
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState(null);
+  useEffect(()=>{
+    if (!data?.user.head || busy) return;
+    const controller=new AbortController();
+    const known=new Set(data.requests.filter(approvalAlert).map(r=>r.id));
+    const headers={'Content-Type':'application/json','X-Pramaan-Workspace':demo?'demo':'live',Authorization:'Bearer '+key.current};
+    if (demo && data.user.sampleAccess) headers['X-Pramaan-Demo-Session']=sampleSession.current;
+    let checking=false;
+    async function read(action) {
+      const response=await fetch('/api/staff',{method:'POST',headers,body:JSON.stringify({action}),
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+      if (!response.ok) throw new Error('Refresh unavailable');
+      return response.json();
+    }
+    async function refresh() {
+      if (document.hidden || checking || controller.signal.aborted) return;
+      checking=true;
+      try {
+        const {ids,disputeRevision}=await read('approval-alerts');
+        if (disputeRevision===data.disputeRevision && ids.length===known.size && ids.every(id=>known.has(id))) return;
+        const updated=await read('load');
+        if (!controller.signal.aborted) setData(current=>current===data ? updated : current);
+      } catch { /* Keep the last view and retry on the next check. */ }
+      finally {checking=false;}
+    }
+    const timer=setInterval(refresh,20000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{
+      controller.abort();clearInterval(timer);
+      window.removeEventListener('focus',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  },[data,demo,busy]);
   function logout() { setInitialCase(''); setSelected(''); setVisible(false); key.current=''; setData(null); setNotice(null); }
   function openDemo(alias,caseId='') {
     if (!entries.some(entry=>entry.key===alias)) return;

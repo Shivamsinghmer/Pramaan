@@ -6,8 +6,6 @@ import { useMotionPaused } from './use-motion-paused';
 import { VoiceBeam } from 'voice-glow';
 
 // Adapted from transitions.dev Community, Voice Assistant Card (c85AR0dBjUE).
-const words = 'The handpump near Govind Nagar market has been dry for a week.'.split(' ');
-const captions = { idle:'Play voice demo', listening:'Listening…', thinking:'One moment' };
 const wordMs = 280;
 
 function SwapText({ value, reduced }) {
@@ -28,7 +26,9 @@ function speechLevel() {
   return Math.max(.06, Math.min(1, v)) * .6;
 }
 
-export default function VoiceAssistantCard() {
+export default function VoiceAssistantCard({tr = en=>en}) {
+  const words=tr('Hindi, please. I want to report a broken hand pump.','हिंदी में। हमारी गली का हैंडपंप खराब है।','اردو میں۔ ہماری گلی کا ہینڈ پمپ خراب ہے۔').split(' ');
+  const captions={idle:tr('Play voice demo','उदाहरण चलाएँ','نمونہ چلائیں'), listening:tr('Listening…','सुन रहे हैं…','سن رہے ہیں…'),thinking:tr('One moment','एक पल','ایک لمحہ')};
   const [phase, setPhase] = useState('idle');
   const [count, setCount] = useState(0);
   const [run, setRun] = useState(0);
@@ -70,11 +70,11 @@ export default function VoiceAssistantCard() {
       processing={phase === 'thinking'} theme={theme}>
       <div className="va-content">
         <div className="va-top"><img src="/icon.svg" width="34" height="34" alt=""/>
-          <div><strong>Pramaan</strong><small>Voice assistant</small></div>
-          <span className="sample-label">Demo</span>
+          <div><strong>Pramaan</strong><small>{tr('Voice assistant','आवाज़ से सहायता','صوتی معاون')}</small></div>
+          <span className="sample-label">{tr('Demo','उदाहरण','نمونہ')}</span>
         </div>
         <div className="va-body">
-          <div className="va-bubble-row"><p className="va-bubble"><span>What happened, and where?</span></p></div>
+          <div className="va-bubble-row"><p className="va-bubble"><span>{tr('Which language would you prefer?','आप किस भाषा में बात करना चाहेंगे?','آپ کس زبان میں بات کرنا چاہیں گے؟')}</span></p></div>
           <p key={run} className="va-transcript" aria-hidden="true">{run > 0 && words.map((word,i) =>
             <span key={i}><span className={i < count ? 'is-in' : ''}>{word}</span>{' '}</span>)}</p>
           <span className="sr-only" role="status">{count === words.length ? words.join(' ') : ''}</span>
@@ -82,7 +82,7 @@ export default function VoiceAssistantCard() {
         <div className="va-bottom">
           <span className="va-caption"><SwapText value={captions[phase]} reduced={paused}/></span>
           <button type="button" className="va-mic" data-live={live} onClick={toggle}
-            aria-label={live ? 'Finish voice demo' : 'Play voice demo'}>
+            aria-label={live ? tr('Finish voice demo','उदाहरण रोकें','نمونہ روکیں') : captions.idle}>
             <span className="va-wave" aria-hidden="true"><i/><i/><i/><i/><i/></span>
           </button>
         </div>

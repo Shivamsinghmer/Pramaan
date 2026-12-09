@@ -248,9 +248,15 @@ export const cases = [
       const telegram = fixture.telegram();
       const welcome = await telegram('/start');
       assert.match(welcome.text, /^नमस्ते/);
-      assert.match(welcome.text, /register a new complaint or get an update on an existing complaint/);
-      await telegram('English');
-      await telegram('/report');
+      assert.match(welcome.text, /किस भाषा/);
+      assert.ok(welcome.reply_markup.keyboard.flat().some(button => button.text === 'English'));
+      const menu = await telegram('English');
+      assert.match(menu.text, /register a new complaint/i);
+      assert.match(menu.text, /existing/i);
+      const options = menu.reply_markup.keyboard.flat().map(button => button.text);
+      const report = options.find(label => /register|report|new complaint/i.test(label));
+      assert.ok(report && options.some(label => /track|status|update/i.test(label)));
+      await telegram(report);
       await telegram('Garbage bags are blocking access to the public collection bins.');
       const site = await telegram(locality);
       assert.match(site.text, /landmark|nearby|public place|street|lane/i);

@@ -48,17 +48,17 @@ export default function Inbox() {
   const [questions,setQuestions]=useState([]);
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
-  async function sync(code,value) {
+  async function sync(code,value,detail) {
     const sessions=owners();
     if(!sessions.length) return;
     if(code) setBusy(true);
     try {
       const result=await fetch('/api/inbox',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({sessions,code,value}),signal:AbortSignal.timeout(12000)});
+        body:JSON.stringify({sessions,code,value,detail}),signal:AbortSignal.timeout(12000)});
       if (!result.ok) throw new Error();
       const data=await result.json();
       setQuestions(data.questions);
-      if(code) setNote(data.accepted?'Response recorded. Thank you.':'This question is no longer active.');
+      if(code) setNote(data.accepted?'Response recorded. Thank you.':value==='detail'?'Check that this question is still open and use 5–600 characters without private details.':'This question is no longer active.');
     } catch { if(code) setNote('Could not save your reply. Please try again.'); }
     finally { if(code) setBusy(false); }
   }
@@ -78,6 +78,10 @@ export default function Inbox() {
       <div className="flex items-center gap-2 text-sm"><Bell size={16}/>{q.reference} · {q.phase==='reason'?'More details':'Follow-up '+q.count+' of 5'}</div>
       <p className="my-3 font-bold">{q.text}</p>
       <div className="flex flex-wrap gap-2">{q.choices.map(c=><button className="rounded-lg bg-secondary px-4 py-2 text-sm text-white" key={c.value} disabled={busy} onClick={()=>sync(q.code,c.value)}>{c.label}</button>)}</div>
+      {q.detailPrompt && <form className="my-3" onSubmit={e=>{e.preventDefault();sync(q.code,'detail',new FormData(e.currentTarget).get('detail'));}}>
+        <label>{q.detailPrompt}<textarea name="detail" required minLength={5} maxLength={600} className="block w-full rounded border bg-popover p-2"/></label>
+        <button type="submit" disabled={busy}>{q.language==='ur'?'جواب بھیجیں':q.language==='en'?'Send reply':'जवाब भेजें'}</button>
+      </form>}
     </article>)}
   </section>;
 }

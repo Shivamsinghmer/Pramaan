@@ -1,4 +1,5 @@
 import {saveCallback} from './callback-contact.mjs';
+import {receivePhoneResult} from './phone-followups.mjs';
 import {validLanguage} from '../shared/chat-languages.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { complaintUpdate, registerComplaint, requestPriority, sendTurn, voiceDigits, voiceFilingSaved } from './complaints.mjs';
@@ -8,7 +9,7 @@ import { speechToTextConfigured } from './sarvam-stt.mjs';
 import { telegramLink, telegramMode, telegramReceipts, telegramResponse } from './telegram.mjs';
 import { issueTelegramReceipt } from './telegram-receipts.mjs';
 import { staffAction, demoDirectory } from './staff.mjs';
-import { deliverFollowups } from './telegram.mjs';
+import { deliverFollowups,deliverReceipts } from './telegram.mjs';
 import { webInbox } from './followups.mjs';
 import { store } from './store.mjs';
 
@@ -85,6 +86,8 @@ export async function serveSarvamCallback(request) {
     const token = action === 'status' ? env.PRAMAAN_VOICE_STATUS_TOKEN : env.PRAMAAN_VOICE_INTAKE_TOKEN;
     if (!token || !matchesSecret(request.headers.get('authorization'), 'Bearer ' + token)) throw fail(401, 'Unauthorized.');
     const { status, data } = await sarvamComplaintResponse(action, await getBody(request));
+    if (action==='file' && status===200 && data.reference)
+      await deliverReceipts(data.reference).catch(()=>console.warn('Telegram receipt delivery deferred.'));
     return json(status, data);
   } catch (error) {
     const status = error.status || 500;
@@ -122,8 +125,9 @@ export async function serveApi(request, {localPreview = false} = {}) {
     if (method === 'POST' && pathname === '/api/staff') {
       const body=await getBody(request,3000000);
       const result=await staffAction(request.headers,body,localPreview);
-      if (!result.user?.demo && body.action==='decide' && body.state==='approved' &&
-        result.requests.some(r=>r.id===body.id && r.proposed==='Awaiting confirmation')) {
+      const completionPosted=body.action==='request' && body.kind==='status' && body.proposed==='Awaiting confirmation';
+      const legacyApproval=body.action==='decide' && body.state==='approved' && result.requests?.some(r=>r.id===body.id && r.proposed==='Awaiting confirmation');
+      if (!result.user?.demo && (completionPosted || legacyApproval)) {
         await deliverFollowups(body.complaint).catch(()=>console.warn('Verification delivery deferred.'));
       }
       return json(200,result);
@@ -141,10 +145,14 @@ export async function serveApi(request, {localPreview = false} = {}) {
       return json(200,await requestPriority(reference,reason,sessions.map(s=>'web:'+s)));
     }
     if (method === 'POST' && pathname === '/api/inbox') {
-      const {sessions,code,value}=await getBody(request);
+      const {sessions,code,value,detail}=await getBody(request);
       if (!Array.isArray(sessions) || sessions.length>50 || !sessions.every(s=>typeof s==='string' && uuid.test(s)) ||
         (code !== undefined && (typeof code!=='string' || !/^[a-f0-9]{10}$/.test(code) || typeof value!=='string'))) throw fail(400,'Invalid response.');
-      return json(200,await webInbox(sessions,code,value));
+      return json(200,await webInbox(sessions,code,value,Date.now(),detail));
+    }
+    if (method==='POST' && pathname==='/api/integrations/sarvam/followup-result') {
+      const accepted=await receivePhoneResult(await getBody(request,512*1024));
+      return json(accepted?200:403,{accepted});
     }
     if (!env.PRAMAAN_SARVAM_CALLBACK_PORT && method === 'POST' && sarvamActions.has(pathname)) {
       return await serveSarvamCallback(request);

@@ -35,12 +35,13 @@ export function fixtures(roster,now=Date.now()) {
     for (let n=0;n<5;n++) {
       const entry=pool[offset+n];
       if (!entry) throw new Error('Missing unique demo scenarios for '+desk);
-      const [location,,override,demoLanguage,description]=entry;
+      const [location,,override,demoLanguage,description,,site]=entry;
       const category=override??type;
       const id='DEMO-'+officer.id.toUpperCase()+'-'+(n+1);
       const age=[2*hour,14*hour,30*hour,2*day,9*day][n]+i*60000;
       const start=now-age;
       const data={id,demo:true,demoLanguage,category:categories[category].label,location,locationText:location,description,
+        ...(site && {details:{site}}),
         desk:desks[desk],priority:emergency?'emergency':['urgent','time-sensitive','routine','routine','urgent'][n],
         status:emergency?'Priority review':intake?'Needs review':'Queued for review',createdAt:iso(start),
         hindi:/[\u0900-\u097f]/.test(description)};
@@ -51,7 +52,7 @@ export function fixtures(roster,now=Date.now()) {
         const at=start+hours*hour;
         const row={id:randomUUID(),complaint:id,kind,source:data.desk,author:officer.id,reason,
           state,created:iso(at),...fields};
-        if (state!=='pending') Object.assign(row,{reviewer:head,decision,decided:iso(at+hour/2)});
+        if (state!=='pending') Object.assign(row,kind==='status' ? {decided:iso(at)} : {reviewer:head,decision,decided:iso(at+hour/2)});
         requests.push(row);
         if (kind==='status' && state==='approved') {
           data.status=row.proposed;
@@ -84,7 +85,7 @@ export function fixtures(roster,now=Date.now()) {
         } else {
           request('status','The field team inspected the reported location.',{proposed:'Site visited'},'approved');
           if (i%2) request('task','Arrange a joint inspection with the maintenance supervisor and record the repair plan.',{},'pending',4);
-          else request('status','The inspection is complete and the team has started work.',{proposed:'In progress'},'pending',5);
+          else request('status','The inspection is complete and the team has started work.',{proposed:'In progress'},'approved',5);
         }
         continue;
       }
@@ -97,7 +98,8 @@ export function fixtures(roster,now=Date.now()) {
           {source:desks['district-intake'],author:officers.find(o=>o.desk==='district-intake').id,destination:data.desk},'approved',1,'Transfer to municipal roads for inspection.');
         request('status','The crew visited the site and began corrective work.',{proposed:'In progress'},'approved',4);
         if (i%3===0) {
-          request('status','Work is complete. Review the attached demonstration evidence.',{proposed:'Awaiting confirmation'},'pending',24);
+          request('status','Work is complete. Demonstration evidence attached.',{proposed:'Awaiting confirmation'},'approved',24);
+          schedule(data,now,'verify'); advance(data,now);
         } else if (i%3===1) {
           data.review='approved';data.priority='urgent';
           request('priority','The temporary fix failed and access is blocked again.',{author:'Resident',proposed:'urgent'},'approved',12,'Impact has increased. Move to the urgent queue.');
@@ -152,13 +154,13 @@ export async function populateDemo(tx,rows,requests) {
   return sample;
 }
 
-export async function simulateReply(tx,{complaint,code,count,value}) {
+export async function simulateReply(tx,{complaint,code,count,value,detail}) {
   const {rows:[row]}=await tx.query('SELECT data FROM pramaan_complaints WHERE id=$1 FOR UPDATE',[complaint]);
   const data=row?.data;
   const invalid=()=>{throw Object.assign(new Error('Refresh the example before responding.'),{status:409});};
   if (!data?.demo || !data.follow || data.follow.code!==code || data.follow.count!==count) invalid();
   const now=Date.now();
   if (value==='remind') advance(data,now);
-  else if (!data.follow.shown || !answer(data,value,now)) invalid();
+  else if (!data.follow.shown || !answer(data,value,now,detail)) invalid();
   await save(tx,data);
 }

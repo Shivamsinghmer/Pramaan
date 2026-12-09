@@ -45,14 +45,15 @@ test('demo cases persist, stay out of live queues and use normal role boundaries
     assert.equal(new Set(officer.cases.map(c=>c.demoLanguage)).size,5);
     assert.ok(officer.cases.every(c=>c.officer===id && !c.simulation));
   }
-  const pending=first.requests.find(r=>r.proposed==='Awaiting confirmation' && r.state==='pending');
+  const pending=first.requests.find(r=>r.proposed==='Awaiting confirmation' && first.cases.some(c=>c.id===r.complaint && c.simulation?.phase==='verify' && c.simulation.count===1));
   const evidence={action:'evidence',id:pending.id};
   assert.ok((await view(head,evidence)).photo.length>50);
   await assert.rejects(view(head,evidence,false),{status:404});
   const decision={action:'decide',id:pending.id,complaint:pending.complaint,state:'approved',decision:'Verified the demo attachment.'};
   await assert.rejects(view(pending.author,decision),{status:403});
   const get=dashboard=>dashboard.cases.find(c=>c.id===pending.complaint);
-  let item=get(await view(head,decision));
+  await assert.rejects(view(head,decision),{status:409});
+  let item=get(first);
   assert.equal(item.status,'Awaiting confirmation');
   const reply=value=>({action:'simulate',complaint:item.id,code:item.simulation.code,count:item.simulation.count,value});
   await assert.rejects(view(head,reply('remind'),false),{status:403});

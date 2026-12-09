@@ -56,3 +56,62 @@ export function summary(state) {
   const labels=[['Report','Locality','Landmark','When','Impact'],['समस्या','जगह','पास का स्थान','समय','असर'],['مسئلہ','علاقہ','قریبی جگہ','وقت','اثر']][lang(state)];
   return [state.description,state.locationText,state.site,state.when,state.impact].map((v,i)=>v?labels[i]+'\n'+v:'').filter(Boolean).join('\n\n');
 }
+
+const fields = ['description','locationText','site','when','impact'];
+const editLabels = [
+  ['Issue','Locality','Landmark','When','Impact','Back to review'],
+  ['समस्या','जगह','पास का स्थान','समय','असर','विवरण पर लौटें'],
+  ['مسئلہ','علاقہ','قریبی جگہ','وقت','اثر','تفصیل پر واپس جائیں'],
+];
+const fieldNames = [
+  /^(?:issue|problem|description|report|समस्या|विवरण|مسئلہ)$/iu,
+  /^(?:location|locality|village|जगह|मोहल्ला|स्थान|علاقہ)$/iu,
+  /^(?:landmark|site|पास का स्थान|निशान|पहचान|قریبی جگہ)$/iu,
+  /^(?:when|timing|time|duration|समय|तारीख|अवधि|وقت)$/iu,
+  /^(?:impact|effect|असर|प्रभाव|اثر)$/iu,
+];
+export function editPrompt(state) {
+  const i=lang(state), labels=editLabels[i], index=fields.indexOf(state.editField);
+  if (index<0) return {
+    text:['Which detail would you like to change? The rest will stay the same.',
+      'क्या बदलना है? समस्या (क्या हुआ), जगह, पास का स्थान, समय या असर चुनें। बाकी जानकारी वैसी ही रहेगी।',
+      'کیا بدلنا ہے؟ باقی معلومات وہی رہیں گی۔'][i], choices:labels,
+  };
+  const current=state[state.editField];
+  const ask=['Enter the corrected detail.','सही जानकारी लिखें।','درست معلومات لکھیں۔'][i];
+  return {text:[labels[index],current,ask].filter(Boolean).join('\n'),choices:[labels[5]]};
+}
+
+// Editing is a transaction on a reviewed draft. Never run intake again or
+// interpret an old confirmation button as replacement text.
+export function editDraft(state, message, {begin=false, danger=false}={}) {
+  if (state.step!=='review' && state.step!=='correct') return null;
+  const i=lang(state);
+  const next={...state,step:'correct'};
+  if (danger) next.emergency=true;
+  const review=()=>{delete next.editField;next.step='review';return {state:next}};
+  const prompt=()=>({state:next,reply:editPrompt(next)});
+  if (begin) {delete next.editField;return prompt();}
+  const text=message.trim();
+  if (state.step==='correct' && (text===editLabels[i][5] || /^(?:back|वापस)$/iu.test(text))) return review();
+  const named=text.match(/^(?:(?:please\s+)?(?:edit|change|correct|update)\s+|(?:आपको\s+)?(?:सिर्फ़?\s+)?)?(पास का स्थान|قریبی جگہ|[\p{L}\p{M}]+)(?:\s*[:：=]\s*|\s+(?:to|is|में\s+(?:पूरा\s+)?(?:लिखना है|लिखें|लिखिए|जोड़ें)(?:\s+कि)?|की जगह)\s+)(.+)$/iu);
+  const label=named?.[1]??text.replace(/^(?:edit|change|correct|update)\s+/iu,'').replace(/\s+(?:बदलें|सुधारें|बदलना है)[।.]?$/u,'');
+  const index=fieldNames.findIndex(re=>re.test(label));
+  if (index<0 && state.step!=='correct') return null;
+  if (index>=0) {
+    next.editField=fields[index];
+    if (!named) return prompt();
+  }
+  const field=next.editField;
+  const value=(index>=0 ? named[2] : text).trim();
+  if (!field || !value || /^(?:\/?submit|confirm|yes|no|ok|हाँ|हां|जी|शिकायत दर्ज करें|ہاں|شکایت درج کریں)[.!?।]*$/iu.test(value)) return prompt();
+  const limit={description:1500,locationText:200,site:200,when:160,impact:300}[field];
+  if (value.length>limit || (['description','locationText'].includes(field) && (vague.test(value)||skip.test(value)))) {
+    const reply=editPrompt(next);
+    reply.text=[['Please give a specific answer within ',limit,' characters.'].join(''),'कृपया '+limit+' अक्षरों के अंदर स्पष्ट जानकारी दें।','براہ کرم '+limit+' حروف میں واضح جواب دیں۔'][i]+'\n'+reply.text;
+    return {state:next,reply};
+  }
+  next[field]=value;
+  if (field==='locationText') delete next.placeId;
+  return review();
+}

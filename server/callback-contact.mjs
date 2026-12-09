@@ -13,8 +13,15 @@ export function mobileNumber(value){
     .replace(/[\s()-]/g,'').match(/^(?:(?:\+?91)|0)?([6-9]\d{9})$/)?.[1];
   return number&&!/^(\d)\1{9}$/.test(number)?'+91'+number:null;
 }
-export function sealMobile(raw,id){
-  const number=mobileNumber(raw);
+// Telephony can supply an Indian fixed line as caller ID as well as a mobile.
+export function callerNumber(raw) {
+  if (typeof raw!=='string' || raw.length>30) return null;
+  const value=raw.trim().replace(/[\s()-]/g,'');
+  const digits=value.match(/^(?:(?:\+?91)|0)?([1-9]\d{9})$/)?.[1];
+  return digits && !/^(\d)\1{9}$/.test(digits)?'+91'+digits:null;
+}
+export function sealMobile(raw,id,source){
+  const number=source==='inbound'?callerNumber(raw):mobileNumber(raw);
   if(!number) throw Object.assign(Error('Enter a valid Indian mobile number.'),{status:400});
   const nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(),nonce);
   cipher.setAAD(Buffer.from(id));

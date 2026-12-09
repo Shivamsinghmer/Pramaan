@@ -42,7 +42,7 @@ test('public sample credentials cannot access real cases or impersonate real sta
   assert.ok((await (await call('DEMO-01',first,{action:'evidence',id:evidence.id})).json()).photo);
 });
 
-test('a judge can approve a visit, inspect the uploaded image and simulate all resident outcomes',async()=>{
+test('an officer can post a visit, inspect the uploaded image and simulate all resident outcomes',async()=>{
   const image=await sharp({create:{width:228,height:159,channels:3,background:'#167eab'}}).png().toBuffer();
   const photo=image.toString('base64');
   for (const outcome of ['fixed','disputed','unanswered']) {
@@ -62,14 +62,14 @@ test('a judge can approve a visit, inspect the uploaded image and simulate all r
       await act(officer,{action:'request',complaint,kind:'status',proposed,reason:'Fictional inspection update',...(complete?{photo}:{})});
       const loaded=await act(head);
       assert.equal(get(loaded).switchKey,officer);
-      const {id}=loaded.requests.find(r=>r.complaint===complaint && r.proposed===proposed && r.state==='pending');
+      const {id}=loaded.requests.find(r=>r.complaint===complaint && r.proposed===proposed && r.state==='approved' && !r.reviewer);
       if(complete) {
         const evidence=await act(head,{action:'evidence',id});
         const meta=await sharp(Buffer.from(evidence.photo,'base64')).metadata();
         assert.deepEqual([meta.width,meta.height],[228,159]);
         assert.equal((await call('DEMO-05',session,{action:'evidence',id})).status,404);
       }
-      return get(await act(head,{action:'decide',id,complaint,state:'approved',decision:'Verified test update'}));
+      return get(loaded);
     }
     assert.equal((await approve('Site visited')).status,'Site visited');
     const noPhoto={action:'request',complaint,kind:'status',proposed:'Awaiting confirmation',reason:'Missing evidence'};
@@ -85,9 +85,15 @@ test('a judge can approve a visit, inspect the uploaded image and simulate all r
       await reply('fixed');
       assert.equal(item.status,'Resolved');
     } else if(outcome==='disputed') {
+      const revision=async()=>(await act(head,{action:'approval-alerts'})).disputeRevision;
+      const before=await revision();
       await reply('no');
+      const disputed=await revision();
+      assert.notEqual(disputed,before);
       assert.equal(item.simulation.phase,'reason');
       await reply('absent');
+      assert.notEqual(await revision(),disputed);
+      assert.equal((await act(head)).disputeRevision,await revision());
       assert.equal(item.status,'Disputed');
       assert.equal(item.feedback,'No officer visited');
       assert.ok(item.alert);
@@ -112,9 +118,13 @@ test('officer and head share only the same browser session and cannot change liv
   assert.equal(created.status,200);
   const pending=await (await call('DEMO-01')).json();
   const id=pending.requests.find(r=>r.reason===reason).id;
+  const alerts=async session=>(await (await call('DEMO-01',session,{action:'approval-alerts'})).json()).ids;
+  assert.ok((await alerts(first)).includes(id));
+  assert.ok(!(await alerts(second)).includes(id));
   const decision={action:'decide',complaint,id,state:'approved',decision:'Approved for sample visit'};
   assert.equal((await call('DEMO-03',first,decision)).status,403);
   assert.equal((await call('DEMO-01',first,decision)).status,200);
+  assert.ok(!(await alerts(first)).includes(id));
   assert.equal((await (await call('DEMO-03')).json()).requests.find(r=>r.id===id).state,'approved');
   assert.ok(!(await (await call('DEMO-01',second)).json()).requests.some(r=>r.id===id));
   assert.equal((await store.query('SELECT * FROM pramaan_requests')).rows.length,0);

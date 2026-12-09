@@ -37,8 +37,12 @@ const otherServices = [
   /\b(?:pension payment|birth certificate|passport verification|irrigation water|bus fare)\b/iu,
 ];
 
+// Speech recognition can mangle “तार”. A pole plus a reported fatality
+// still warrants immediate human review, without guessing the missing word.
+const poleHazard = /ख(?:ं|म्)[बभ](?:े|ा|ों)?.{0,58}(?:तार.{0,18}लटक|लटक.{0,60}(?:मृत्यु|मौत|मर गए|मर गई|जान गई))/u;
 export function localClassification(value) {
   const text=matchText(value).replace(/राशन[- ]पानी/gu,'राशन');
+  if (poleHazard.test(text)) return 'power';
   const targets=Object.keys(specificService).filter(key=>specificService[key].test(text));
   if (targets.length>1) return null;
   if (targets.length===1) return targets[0];
@@ -83,7 +87,7 @@ export function signals(value) {
   const text=matchText(value);
   const regional=regionalSignals(text);
   const affirmative = text.replace(/no (?:fallen or )?live wire|no electric shock|wire (?:has|had) not fallen|\b(?:not|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+on fire\b/giu, '');
-  const danger = regional.danger || /live wire|sparking wire|electrocut|electric shock|shock.{0,24}(?:touch|pole)|person.{0,20}trapped|trapped.{0,20}(?:person|child)|building collapsed|on fire/iu.test(affirmative);
+  const danger = regional.danger || poleHazard.test(affirmative) || /live wire|sparking wire|electrocut|electric shock|shock.{0,24}(?:touch|pole)|person.{0,20}trapped|trapped.{0,20}(?:person|child)|building collapsed|on fire/iu.test(affirmative);
   const urgent = regional.urgent || /only (?:source|tap|hand.?pump)|no alternative|whole (?:locality|village).{0,30}(?:without|power|water)|main water pipe burst|flood(?:ing|ed).{0,25}(?:entrance|home)/iu.test(text);
   const deadline = regional.deadline || /deadline|closes? (?:today|tomorrow|at)|by tomorrow|opening tomorrow|last day|आज आखिरी|कल खुल|آخری دن/iu.test(text);
   return {

@@ -1,5 +1,7 @@
 import { store } from './store.mjs';
-import {mobileNumber,sealMobile} from './callback-contact.mjs';
+import {mobileNumber,openMobile,sealMobile} from './callback-contact.mjs';
+import {outboundSettings,requestHindiCall} from './phone-followups.mjs';
+import {deliverPhoneReceipts,subscribePhone,unsubscribePhone} from './phone-receipts.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requestPriority, savedTurn, sendTurn } from './complaints.mjs';
 import { telegramFeedback, runFollowups } from './followups.mjs';
@@ -23,14 +25,23 @@ const formats = /\.(ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/i;
 const voiceLimit = 'Please send an audio note of up to 30 seconds and 4 MB, or type your reply. 30 सेकंड और 4 MB तक का ऑडियो भेजें या लिखकर जवाब दें।';
 const voiceUnavailable = 'Voice transcription is unavailable right now. Please type your reply. अभी ऑडियो को टेक्स्ट में बदलना उपलब्ध नहीं है। कृपया लिखकर जवाब दें।';
 const voiceUnclear = 'I couldn’t hear clear speech. Try a shorter recording or type your reply. आवाज़ साफ़ नहीं थी। छोटा ऑडियो भेजें या लिखकर जवाब दें।';
+const shareContact='अपना नंबर साझा करें / Share my number';
+const callButton=reference=>'हिंदी कॉल लें · '+reference;
+
+function linkedVoiceReceipt(data,reference) {
+  const canCall=data.follow && !data.sensitive && data.status!=='Resolved' && outboundSettings();
+  return {text:'शिकायत दर्ज है। शिकायत नंबर '+reference+'\nस्थिति / Status: '+data.status+
+    '\nअपडेट के लिए नीचे ट्रैकिंग लिंक खोलें।'+(canCall?'\nएक बार कॉल पाने के लिए “हिंदी कॉल लें” बटन दबाएँ।':''),
+    webTracking:true,...(canCall && {choices:[callButton(reference)]})};
+}
 
 function telegramMessage(chatId, { text, choices, webTracking, contactChoice }) {
   return {
     chat_id: chatId,
     text: webTracking && trackingUrl ? `${text}\n\n${trackingUrl}` : text,
     protect_content: true,
-    ...(choices ? {
-      reply_markup: { keyboard: [...(contactChoice?[[{text:contactChoice,request_contact:true}]]:[]),...choices.map(text => [{ text }])], resize_keyboard: true, one_time_keyboard: true },
+    ...(choices || contactChoice ? {
+      reply_markup: { keyboard: [...(contactChoice?[[{text:contactChoice,request_contact:true}]]:[]),...(choices || []).map(text => [{ text }])], resize_keyboard: true, one_time_keyboard: !contactChoice, ...(contactChoice && {is_persistent:true}) },
     } : {}),
   };
 }
@@ -98,6 +109,33 @@ export async function telegramResponse(update) {
       const cached=await savedTurn(session,id,tx);
       if(cached)return cached;
       const {rows:[draft]}=await tx.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+      const claim=draft?.data.phoneReceiptOffer;
+      if (claim && claim.expires>Date.now()) {
+        if (!claim.reference && claim.remember) {
+          const ok=await subscribePhone(tx,contact.phone_number,session);
+          const result={text:ok?'नंबर जुड़ गया। अब इस नंबर से दर्ज होने वाली शिकायतों की रसीद इसी चैट में मिलेगी। बंद करने के लिए /unlinkphone भेजें।':'यह नंबर जोड़ा नहीं जा सका। पहले पुराने खाते में /unlinkphone भेजें।'};
+          delete draft.data.phoneReceiptOffer;
+          await tx.query('UPDATE pramaan_sessions SET data=$2 WHERE id=$1',[session,JSON.stringify(draft.data)]);
+          await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(result),Date.now()]);
+          return result;
+        }
+        const {rows:[row]}=await tx.query(`SELECT c.data FROM pramaan_complaints c JOIN pramaan_voice_receipts v ON v.complaint_id=c.id
+          WHERE v.reference=$1 AND c.data->'callback'->>'source'='inbound'
+          AND (c.data->>'contact' IS NULL OR c.data->>'contact'=$2) FOR UPDATE OF c`,[claim.reference,session]);
+        const data=row?.data;
+        const matched=data && openMobile(data.callback.encrypted,data.id)===mobileNumber(contact.phone_number);
+        const reply=matched?linkedVoiceReceipt(data,claim.reference)
+          :{text:'यह नंबर और शिकायत इस चैट से नहीं जोड़े जा सके। वेबसाइट पर शिकायत नंबर और पिन से रसीद लें। Use your reference and PIN on the website.',webTracking:true};
+        if (matched) await tx.query("UPDATE pramaan_complaints SET data=data || jsonb_build_object('contact',$2::text) WHERE id=$1",[data.id,session]);
+        if (matched && claim.remember) {
+          const linked=await subscribePhone(tx,contact.phone_number,session);
+          reply.text+=linked?'\nइस नंबर से अगली फ़ोन शिकायतों की रसीद भी यहीं मिलेगी। बंद करें: /unlinkphone':'\nइस शिकायत की रसीद मिल गई है। भविष्य की रसीदें जोड़ने के लिए पुराना लिंक पहले हटाएँ।';
+        }
+        delete draft.data.phoneReceiptOffer;
+        await tx.query('UPDATE pramaan_sessions SET data=$2 WHERE id=$1',[session,JSON.stringify(draft.data)]);
+        await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(reply),Date.now()]);
+        return reply;
+      }
       const offer=draft?.data.callbackOffer;
       if(!offer||offer.expires<=Date.now())return {text:'No active callback request. नंबर सहेजा नहीं गया।'};
       const {rows:[row]}=await tx.query("SELECT data FROM pramaan_complaints WHERE id=$1 AND data->>'contact'=$2 FOR UPDATE",[offer.id,session]);
@@ -107,6 +145,10 @@ export async function telegramResponse(update) {
       delete draft.data.callbackOffer;
       await tx.query('UPDATE pramaan_sessions SET data=$2 WHERE id=$1',[session,JSON.stringify(draft.data)]);
       const result={text:(draft.data.language==='ur'?'نمبر محفوظ ہو گیا۔':draft.data.language==='hi'?'कॉल के लिए नंबर सहेजा गया।':'Callback number saved.')+' '+offer.id};
+      if (!row.data.sensitive) {
+        result.text+='\nOptional automated follow-up calls / शिकायत पर स्वचालित कॉल की अनुमति दें:';
+        result.choices=['/callupdates '+offer.id];
+      }
       await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(result),Date.now()]);
       return result;
     });
@@ -142,7 +184,97 @@ export async function telegramResponse(update) {
     return telegramMessage(chat.id, await pending);
   }
   if (typeof text !== 'string' || !text.trim()) return null;
-  const feedback = await telegramFeedback(session,text);
+  if (mobileNumber(text)) {
+    const {rows:[row]}=await store.query('SELECT data FROM pramaan_sessions WHERE id=$1',[session]);
+    const offer=row?.data.phoneReceiptOffer || row?.data.callbackOffer;
+    if (offer?.expires>Date.now())
+      return telegramMessage(chat.id,{contactChoice:shareContact,text:'नीचे “अपना नंबर साझा करें” बटन दबाएँ और Telegram में पुष्टि करें। बटन न दिखे तो संदेश बॉक्स के पास कीबोर्ड आइकन दबाएँ।\nTap Share my number on the bot keyboard, then confirm in Telegram. A typed number cannot verify your account.'});
+    return telegramMessage(chat.id,{text:'फ़ोन की रसीद के लिए /receipt और अपना आठ अंकों का शिकायत नंबर भेजें। फिर नीचे Share my number दबाएँ। To link once for future receipts, send /connectphone.'});
+  }
+  if (/^\/unlinkphone(?:@\w+)?$/i.test(text.trim()) && from?.id===chat.id) {
+    const result=await store.transaction(async tx=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',['pramaan:session:'+session]);
+      const cached=await savedTurn(session,id,tx);
+      if (cached) return cached;
+      await unsubscribePhone(tx,session);
+      await tx.query("UPDATE pramaan_sessions SET data=data-'phoneReceiptOffer' WHERE id=$1",[session]);
+      const reply={text:'इस चैट में भविष्य की फ़ोन रसीदें बंद हैं। Automatic phone receipts disconnected.'};
+      await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(reply),Date.now()]);
+      return reply;
+    });
+    return telegramMessage(chat.id,result);
+  }
+  const claimCommand=/^\/(?:start(?:@\w+)?\s+case_|receipt\s+)(\d{8})$/i.exec(text.trim());
+  const connect=/^\/(?:connectphone(?:@\w+)?|start(?:@\w+)?\s+connectphone)$/i.test(text.trim());
+  if ((claimCommand || connect) && from?.id===chat.id) {
+    const reply=await store.transaction(async tx=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',['pramaan:session:'+session]);
+      const cached=await savedTurn(session,id,tx);
+      if(cached)return cached;
+      if (claimCommand) {
+        const {rows:[linked]}=await tx.query(`SELECT c.data FROM pramaan_voice_receipts v JOIN pramaan_complaints c ON c.id=v.complaint_id
+          WHERE v.reference=$1 AND c.data->>'contact'=$2`,[claimCommand[1],session]);
+        if (linked) {
+          const receipt=linkedVoiceReceipt(linked.data,claimCommand[1]);
+          await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(receipt),Date.now()]);
+          return receipt;
+        }
+      }
+      const now=Date.now(),offer={phoneReceiptOffer:{reference:claimCommand?.[1],remember:true,expires:now+600000}};
+      await tx.query(`INSERT INTO pramaan_sessions (id,data,touched) VALUES ($1,$2,$3)
+        ON CONFLICT (id) DO UPDATE SET data=(pramaan_sessions.data-'callbackOffer') || EXCLUDED.data,touched=EXCLUDED.touched`,[session,JSON.stringify(offer),now]);
+      const result={contactChoice:shareContact,text:'नीचे “अपना नंबर साझा करें” बटन दबाएँ और Telegram में पुष्टि करें। बटन न दिखे तो संदेश बॉक्स के पास कीबोर्ड आइकन दबाएँ। एक बार जोड़ने पर इस नंबर से दर्ज होने वाली फ़ोन शिकायतों की रसीदें यहीं आएँगी। /unlinkphone से बंद करें।\nTap Share my number once to receive receipts for future calls here. To claim only one receipt, use the PIN-verified link on the website.',webTracking:true};
+      await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(result),now]);
+      return result;
+    });
+    return telegramMessage(chat.id,reply);
+  }
+  const single=/^(?:\/hindicall(?:@\w+)?(?:\s+(\d{8}))?|हिंदी कॉल लें · (\d{8}))$/iu.exec(text.trim());
+  if (single && from?.id===chat.id) {
+    let reference=single[1] || single[2];
+    if (!reference) {
+      const {rows}=await store.query(`SELECT v.reference FROM pramaan_voice_receipts v JOIN pramaan_complaints c ON c.id=v.complaint_id
+        WHERE c.data->>'contact'=$1 AND c.data ? 'follow' AND c.data->'callback'->>'source'='inbound'
+          AND c.data->>'sensitive' IS DISTINCT FROM 'true' AND c.data->>'status'!='Resolved'
+        ORDER BY v.reference LIMIT 8`,[session]);
+      if (!rows.length) return telegramMessage(chat.id,{text:'कॉल के लिए पहले इस चैट में अपनी रसीद जोड़ें। /receipt के बाद आठ अंकों का शिकायत नंबर लिखकर भेजें।'});
+      if (rows.length>1) return telegramMessage(chat.id,{text:'किस शिकायत के लिए हिंदी कॉल चाहिए? नीचे नंबर चुनें या /hindicall के बाद शिकायत नंबर लिखें।',choices:rows.map(r=>callButton(r.reference))});
+      reference=rows[0].reference;
+    }
+    const sent=await requestHindiCall(session,reference,id);
+    if (!sent) {
+      const {rows}=await store.query(`SELECT 1 FROM pramaan_voice_receipts v JOIN pramaan_complaints c ON c.id=v.complaint_id
+        WHERE v.reference=$1 AND c.data->>'contact'=$2`,[reference,session]);
+      if (!rows.length) return telegramMessage(chat.id,{text:'पहले इस चैट में अपनी फ़ोन रसीद जोड़ें। नीचे दिए बटन को दबाएँ, फिर Telegram में अपना नंबर साझा करें।',choices:['/receipt '+reference]});
+    }
+    return telegramMessage(chat.id,{text:sent?'आपके साझा किए नंबर पर एक हिंदी कॉल का अनुरोध भेजा गया है।':'अभी नई कॉल उपलब्ध नहीं है। अगर आपने अभी अनुरोध किया है, तो दूसरी कॉल नहीं जाएगी।'});
+  }
+  const callCommand=/^\/(callupdates|stopcalls)\s+(PRM-[a-f\d]{16}|\d{8})$/i.exec(text.trim());
+  if (callCommand && from?.id===chat.id) {
+    const reply=await store.transaction(async tx=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',['pramaan:session:'+session]);
+      const cached=await savedTurn(session,id,tx);
+      if (cached) return cached;
+      const {rows:[row]}=await tx.query(`SELECT data FROM pramaan_complaints WHERE data->>'contact'=$1
+        AND (id=$2 OR data->>'voiceRef'=$2) FOR UPDATE`,[session,callCommand[2].toUpperCase()]);
+      const enabled=callCommand[1].toLowerCase()==='callupdates';
+      const data=row?.data;
+      if (!data?.callback || !['inbound','telegram'].includes(data.callback.source) || (enabled && (data.sensitive || data.status==='Resolved')))
+        return {text:'No eligible linked number for this complaint. इस शिकायत पर कॉल उपलब्ध नहीं है।'};
+      if (data.callback.automated!==enabled) {
+        data.callback.automated=enabled;
+        data.callback.consentedAt=new Date().toISOString();
+        await tx.query('UPDATE pramaan_complaints SET data=$2 WHERE id=$1',[data.id,JSON.stringify(data)]);
+      }
+      const result=enabled?{text:'You opted into automated calls for this complaint. स्वचालित फ़ॉलो-अप कॉल की अनुमति दर्ज हुई।',choices:['/stopcalls '+data.id]}
+        :{text:'Automated calls stopped for this complaint. इस शिकायत की स्वचालित कॉल बंद हैं।'};
+      await tx.query('INSERT INTO pramaan_replies VALUES ($1,$2,$3,$4)',[session,id,JSON.stringify(result),Date.now()]);
+      return result;
+    });
+    return telegramMessage(chat.id,reply);
+  }
+  const replyTo=update.message.reply_to_message;
+  const feedback = await telegramFeedback(session,text,replyTo?.from?.is_bot ? replyTo.text || '' : '');
   if (feedback) return telegramMessage(chat.id,feedback);
   if (/^\/priority\b/i.test(text.trim())) {
     const match=/^\/priority\s+(PRM-[a-f\d]{16}|\d{8})\s+([\s\S]+)/i.exec(text.trim());
@@ -162,7 +294,7 @@ export async function telegramResponse(update) {
   const reply = await sendTurn(session, id, text);
   if (telegramReceipts && /^\/start(?:@\w+)?$/i.test(text.trim())) {
     return telegramMessage(chat.id,{...reply,webTracking:true,text:reply.text+
-      '\n\nकॉल की रसीद के लिए नीचे वेबसाइट खोलें। पिन सिर्फ़ वेबसाइट पर डालें।\nFor a phone complaint, verify your PIN on the website below. Choose Get Telegram receipt. If you only see this greeting, use Copy link command on the receipt.'});
+      '\n\nकॉल की रसीद के लिए /receipt और अपना आठ अंकों का शिकायत नंबर भेजें। फिर उसी मोबाइल नंबर को साझा करें जिससे कॉल की थी। पिन यहाँ न भेजें।\nFor a phone receipt, send /receipt followed by your eight-digit reference, then share your calling number. You can also verify your PIN on the website and choose Get Telegram receipt. Use Copy link command if the link only opens this greeting.'});
   }
   if (speechToTextConfigured && /^\/help(?:@\w+)?(?:\s|$)/i.test(text.trim())) {
     return telegramMessage(chat.id, {
@@ -191,11 +323,16 @@ async function telegramApi(method, payload, signal, timeout = 10_000) {
   return body.result;
 }
 
-export function deliverFollowups(only=null) {
-  return runFollowups(async (session,prompt)=>{
+async function sendPrivate(session,prompt) {
     if (!telegramLink || !/^telegram:[1-9]\d*$/.test(session)) throw new Error('No private destination.');
     await telegramApi('sendMessage',telegramMessage(Number(session.slice(9)),prompt),AbortSignal.timeout(5000));
-  },Date.now(),100,only);
+}
+export async function deliverReceipts(reference=null) {
+  if (telegramLink) await deliverPhoneReceipts(sendPrivate,reference);
+}
+export async function deliverFollowups(only=null) {
+  if (!only) await deliverReceipts().catch(()=>console.warn('Telegram receipt sweep deferred.'));
+  return runFollowups(sendPrivate,Date.now(),100,only);
 }
 
 export async function runTelegram(signal) {

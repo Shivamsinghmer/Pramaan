@@ -33,16 +33,41 @@ after(async () => {
   if (dirname(resolve(dataDir)) === tempParent) await rm(dataDir, { recursive: true, force: true });
 });
 
+test('every new greeting offers only languages, then localized intake or tracking', async () => {
+  const {languages,uiLanguage,voiceGreeting}=await import('../shared/chat-languages.mjs');
+  const {nextTelegramTurn}=await import('../server/telegram-flow.mjs');
+  assert.match(voiceGreeting,/किस भाषा/);
+  assert.doesNotMatch(voiceGreeting,/नई शिकायत|स्थिति/);
+  for(const [code,name] of languages) {
+    const hello=await nextTelegramTurn({language:'en'},'नमस्ते',{});
+    assert.deepEqual(hello.reply.choices,languages.map(([,native])=>native));
+    const selected=await nextTelegramTurn(hello.state,name,{}, {voice:true,detectedLanguage:'en'});
+    assert.equal(selected.state.speechLanguage,uiLanguage(code));
+    assert.equal(selected.state.dialect,code);
+    assert.equal(selected.reply.choices.length,2);
+    const [report,track]=selected.reply.choices;
+    assert.equal((await nextTelegramTurn(selected.state,report,{})).state.step,'description');
+    assert.equal((await nextTelegramTurn(selected.state,track,{})).state.lookup,true);
+  }
+  const draft={step:'location',description:'Hand pump is dry',language:'en'};
+  const welcome=await nextTelegramTurn(draft,'/start',{});
+  const resumed=await nextTelegramTurn(welcome.state,'हिंदी में बात करेंगे।',{});
+  assert.equal(resumed.state.description,draft.description);
+  assert.equal(resumed.state.language,'hi');
+  assert.equal(resumed.reply.question,'location');
+});
+
 test('Telegram and web chat share complaint records, including imported records', async () => {
   const message = (update_id, text) => ({ update_id, message: { chat: { type: 'private', id: 17 }, text } });
   const welcome = await telegramResponse(message(1, '/start@PramaanBBot'));
-  assert.match(welcome.text, /^नमस्ते.*\n.*नई शिकायत.*शिकायत की स्थिति/);
+  assert.match(welcome.text, /^नमस्ते.*किस भाषा/);
+  assert.doesNotMatch(welcome.text,/नई शिकायत|register a new complaint/i);
   assert.match(welcome.text,/Copy link command/);
   assert.match(welcome.text,/#track-complaint/);
   assert.match((await telegramResponse(message(981,'/start receipt_broken'))).text,/fresh link command/);
   assert.doesNotMatch(welcome.text, /What happened|voice note/);
   assert.deepEqual(welcome.reply_markup.keyboard.map(([button]) => button.text), [
-    'नई शिकायत / Register a complaint', 'शिकायत की स्थिति / Track a complaint', 'हिंदी', 'English', 'اردو',
+    'हिंदी','अवधी','भोजपुरी','ब्रजभाषा','बुंदेली','कन्नौजी','اردو','English',
   ]);
   assert.match((await telegramResponse(message(2, 'English'))).text, /register a new complaint/);
   assert.match((await telegramResponse(message(3, '/report'))).text, /What happened/);

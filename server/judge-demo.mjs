@@ -1,6 +1,7 @@
 import { desks } from './kanpur.mjs';
 import { fixtures, populateDemo } from './demo.mjs';
 import { store } from './store.mjs';
+import { disputeRevision } from './dispute-revision.mjs';
 
 // Fixed, fictional identities. The allocator needs unique identifiers for each
 // account, but none of these are live authentication digests.
@@ -17,6 +18,16 @@ export const judgeRoster = ['head', ...Object.keys(desks), 'city-water'].map((de
 // survives signing out to switch desks, including on a different Vercel worker.
 // Neither the live schema nor the staff practice schema is in the search path.
 export async function withJudgeSession(session, action, run) {
+  if (action==='approval-alerts') {
+    const {rows:[snapshot]}=await store.query(`SELECT
+      ARRAY(SELECT r.id FROM jsonb_to_recordset(s.snapshot->'requests') AS r(id text,kind text,state text)
+        WHERE r.state='pending' AND r.kind IN ('funding','transfer','task')) AS ids,
+      (SELECT jsonb_agg(jsonb_build_object('id',c.id,'alert',c.data->>'alert','feedback',c.data->>'feedback','feedbackAt',c.data->>'feedbackAt'))
+        FROM jsonb_to_recordset(s.snapshot->'rows') AS c(id text,data jsonb)
+        WHERE c.data->>'status'='Disputed') AS disputes
+      FROM public.pramaan_judge_sessions s WHERE s.session_id=$1 AND s.expires>now()`,[session]);
+    return {ids:snapshot?.ids ?? [],disputeRevision:disputeRevision(snapshot?.disputes ?? [])};
+  }
   return store.transaction(async tx => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',['judge:'+session]);
     await tx.query('DELETE FROM public.pramaan_judge_sessions WHERE expires <= now()');

@@ -99,6 +99,13 @@ test('web photo from first turn survives language selection, replacement, review
   }
   assert.ok(reply.actions.includes('submit'));
   assert.ok(reply.photo);
+  const edit=await submit({message:'edit'});
+  assert.ok(edit.choices.includes('असर'));
+  assert.ok(edit.photo);
+  const corrected=await submit({message:'आपको असर में पूरा लिखना है कि आवा गमन में दिक्कत हो रही है और बच्चों के खेलने में भी दुविधा का सामना करना पड़ रहा है'});
+  assert.ok(corrected.photo && corrected.actions.includes('submit'));
+  for (const detail of ['हैंडपंप खराब है','गोविंद नगर','स्कूल के पास','कल से','आवा गमन में दिक्कत']) assert.ok(corrected.text.includes(detail));
+  assert.doesNotMatch(corrected.text,/सभी घर प्रभावित|लिखना है/);
   const {ticket,text}=await submit({action:'submit'});
   assert.match(text,/फ़ोटो संलग्न/);
   assert.ok((await api('staff',{action:'report-photo',complaint:ticket.id},200,'city-water')).photo);
@@ -153,6 +160,12 @@ test('Telegram callbacks accept the sender’s shared contact only once after a 
   assert.match((await turn({contact})).text,/Callback number saved/);
   assert.equal((await api('staff',reveal,200,'head')).phone,'+919876543210');
   assert.match((await turn({contact})).text,/No active/);
+  const callPreference=async()=>(await store.query('SELECT data FROM pramaan_complaints WHERE id=$1',[complaint])).rows[0].data.callback.automated;
+  assert.ok(!await callPreference());
+  assert.match((await turn({text:'/callupdates '+complaint})).text,/opted into/);
+  assert.equal(await callPreference(),true);
+  assert.match((await turn({text:'/stopcalls '+complaint})).text,/stopped/);
+  assert.equal(await callPreference(),false);
 });
 test('removal, cancellation, expiry and restricted cases protect resident photos',async()=>{
   const file=await snapshot('PUBLIC TAP');
