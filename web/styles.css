@@ -68,7 +68,7 @@ svg,.mark {flex:none;vertical-align:middle}
 .callback-number input{display:block;margin:9px 0;background:var(--surface);padding:10px 12px;border:1px solid var(--edge);border-radius:10px;max-width:100%;font-size:16px}
 .callback-number [role=alert]{color:var(--danger-text)}
 @media(max-width:670px){.attach-button span{display:none}.composer-buttons .attach-button{padding:0;min-width:36px}.composer-buttons{flex-wrap:wrap}}
-@media(max-width:430px){.conversation--web .composer-buttons .message-button{font-size:0;gap:0;padding:0;width:36px}.composer-buttons .call-button{padding:0 7px}.language-dialog .dialog-content{padding:22px}}
+@media(max-width:430px){.composer-buttons .call-button{padding:0 7px}.language-dialog .dialog-content{padding:22px}}
 .icon-swap {display:inline-grid;place-items:center}
 .icon-swap svg {grid-area:1/1;transition:opacity .25s ease-in-out,transform .25s ease-in-out,filter .25s ease-in-out}
 .icon-swap[data-active=true] svg:first-child,.icon-swap[data-active=false] svg:last-child {opacity:0;transform:scale(.25);filter:blur(2px)}
@@ -350,7 +350,6 @@ svg,.mark {flex:none;vertical-align:middle}
   .composer {padding:10px}
   .composer-buttons {flex-wrap:wrap}
   .composer-buttons button {min-height:36px}
-  .call-button svg,.message-button svg {display:none}
 
   .progress-steps {font-size:9px}
   .chat-heading {padding:10px;gap:4px}
@@ -442,3 +441,21 @@ svg,.mark {flex:none;vertical-align:middle}
 .resident[dir=rtl] .site-header .theme-switch {margin-inline:auto 6px}
 .resident[dir=rtl] .site-header nav {inset-inline-end:16px;right:auto}
 .resident[dir=rtl] .composer-buttons .mic-button {margin-inline:auto 0}
+.conversation--web .composer-buttons {
+  container: composer-toolbar / inline-size;
+  flex-wrap: nowrap;
+}
+.conversation--web .composer-buttons :is(.mic-button,.send-button) {flex-shrink:0}
+@container composer-toolbar (max-width: 560px) {
+  .conversation--web .composer-buttons .attach-button {width:36px;min-width:36px;padding:0}
+  .attach-button span {display:none}
+}
+@container composer-toolbar (max-width: 405px) {
+  .conversation--web .composer-buttons .message-button {width:36px;padding:0;gap:0}
+  .conversation--web .composer-buttons .message-button svg {display:block}
+  .message-button span {display:none}
+}
+@container composer-toolbar (max-width: 295px) {
+  .conversation--web .composer-buttons .call-button {width:36px;padding:0;gap:0}
+  .call-button span {display:none}
+}

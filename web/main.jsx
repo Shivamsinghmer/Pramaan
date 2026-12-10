@@ -390,8 +390,8 @@ function Conversation({ chatPage, openChat, channel = 'web', language, chooseLan
               aria-label={photoPreview?t.replace:t.attach} onClick={()=>language?picker.current.click():chooseLanguage(()=>picker.current.click())}>
               <ImageAdd size={20}/><span>{photoPreview?t.replace:t.attach}</span>
             </button>}
-            <button className="call-button" aria-label={t.call} type="button" onClick={onTryCall}><Phone size={18}/>{t.call}</button>
-            <button className="message-button" aria-label={telegram?'Telegram':tr('Messaging','संदेश','پیغامات')} type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}{telegram ? 'Telegram' : tr('Messaging','संदेश','پیغامات')}</button>
+            <button className="call-button" aria-label={t.call} title={t.call} type="button" onClick={onTryCall}><Phone size={18}/><span>{t.call}</span></button>
+            <button className="message-button" aria-label={telegram?'Telegram':tr('Messaging','संदेश','پیغامات')} title={telegram?'Telegram':tr('Messaging','संदेश','پیغامات')} type="button" onClick={onMessaging}>{telegram ? <TelegramIcon/> : <MessagesSquare size={17}/>}<span>{telegram ? 'Telegram' : tr('Messaging','संदेश','پیغامات')}</span></button>
             {!requestsPin && <button className="mic-button" type="button" disabled={pending || scanning || !!failed || mic.phase==='finishing'}
               aria-pressed={listening} aria-busy={mic.phase==='finishing'} aria-label={t.mic} {...mic.hold}>
               <Mic size={21}/>
