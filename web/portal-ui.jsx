@@ -182,7 +182,7 @@ export function Questions({onMessage,onHelp,copy={}}) {
     ['What issues can I report?',<>Report drinking water, sanitation, electricity, road, ration and Anganwadi issues in Kanpur Nagar. <button className="inline-link" onClick={onHelp}>Ask Pramaan</button></>],
     ['Can I speak in Hindi?',<>Yes. Choose Try a call to speak in Hindi or English. You can also send a voice note of up to 30 seconds on <button className="inline-link" onClick={onMessage}>Telegram</button>.</>],
     ['Where do I find my complaint number?', 'Web chat and Telegram show a reference after you submit. On a call, Pramaan reads an eight-digit tracking number and a separate eight-digit PIN. Keep both private.'],
-    ['How do I get updates on Telegram?',<>For a call complaint, verify the number and PIN in web chat. Choose Get Telegram receipt, open Telegram and tap Start. <button className="inline-link" onClick={onMessage}>See Telegram instructions</button></>],
+    ['How do I get updates on Telegram?',<>Open @PramaanBBot, send /connectphone and share your own number once. Future eligible phone complaints will send a receipt to that chat. <button className="inline-link" onClick={onMessage}>See Telegram instructions</button></>],
     ['What if the work is still incomplete?', 'When you receive a follow-up, choose the option that says the issue is still open and tell us what remains. The district head can review your feedback.'],
     ['Can I use Pramaan in an emergency?', 'Pramaan is a civic complaint prototype and cannot dispatch emergency responders. For immediate danger, call 112 when it is safe to do so.'],
   ];

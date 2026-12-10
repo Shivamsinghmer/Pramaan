@@ -186,7 +186,7 @@ export default function SarvamCall({ config, onActiveChange, language }) {
     <p role="status">{labels[status] || notice}</p>
     {filing && <p role="status"><strong>{filing}</strong></p>}
     {status === 'idle'
-      ? <button className="primary" onClick={start}><Phone size={16} /> {tr('Start Sarvam call','कॉल शुरू करें','کال شروع کریں')}</button>
+      ? <button className="primary" onClick={start}><Phone size={16} /> {tr('Start browser call','ब्राउज़र से कॉल करें','براؤزر سے کال کریں')}</button>
       : <button className="primary end-call" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> {tr('End call','कॉल बंद करें','کال بند کریں')}</button>}
   </div>;
 }

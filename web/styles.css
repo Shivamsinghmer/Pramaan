@@ -250,6 +250,10 @@ svg,.mark {flex:none;vertical-align:middle}
 .channel-icon.message-icon {color:var(--deep);background:var(--tint)}
 .call-handoff,.telegram-guide {border-radius:14px;padding:16px;background:var(--card);margin-top:18px}
 .call-handoff p,.handoff-actions button {font-size:13px}
+.helpline-link {display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem;min-height:44px;color:var(--deep);font-size:.95rem;font-weight:600}
+.helpline-link bdi {white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.helpline-link:focus-visible {outline:2px solid currentColor;outline-offset:3px}
+.phone-option {margin-block:12px 18px;padding-block-end:8px;border-block-end:1px solid var(--border);text-align:center}
 .handoff-actions,.messaging-links,.preview-caption {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .handoff-actions button {padding:9px 11px}
 .telegram-guide {margin-top:0}

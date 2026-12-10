@@ -1,6 +1,37 @@
 # Pramaan
 
-Pramaan is a Kanpur Nagar civic grievance prototype built with Next.js App Router, Tailwind CSS, and Node.js. Web chat, Telegram, and the local call simulation use the same PostgreSQL complaint store and Kanpur triage logic. Live Sarvam can use the same store through the complaint tools below.
+Pramaan helps Kanpur Nagar residents report a civic problem, follow its progress and confirm whether the repair worked. It is a hackathon prototype with its own officer and district-head workspaces. Filing creates a record in Pramaan. It does not submit a report to an official government portal.
+
+**Call the Pramaan helpline at [+91 79658 60687](tel:+917965860687)** from a keypad phone or smartphone. Choose your language, then say whether you want to register a complaint or check an existing one.
+
+| Entry point | What you can do |
+| --- | --- |
+| [Resident website](https://pramaan-helpline.vercel.app) | Type a report, dictate into the composer where supported, attach a photo, or track an existing complaint. The conversation continues on the chat page. |
+| [Try a call](https://pramaan-helpline.vercel.app/#try-call) | Dial the telephone number shown or start a separate microphone conversation in your browser. The browser asks for microphone permission when you start it. |
+| [Telegram · @PramaanBBot](https://t.me/PramaanBBot) | File by text or voice note, track a case, receive receipts and reply to follow-ups in a private chat. |
+| [Staff sign-in](https://pramaan-helpline.vercel.app/staff) | Officers open their assigned queue. District heads open the district queue, approvals, alerts and workload. Choose **Demo cases** to practise with sample records. |
+| [Evaluation results](https://pramaan-helpline.vercel.app/evals) | Inspect results by scenario, language variety and test mode. |
+
+### How one complaint moves through Pramaan
+
+1. **The resident describes the problem.** For example, “The public handpump beside the Govind Nagar market has been dry for a week.” Pramaan collects the service issue, locality, public landmark, timing and impact. The resident can correct a field, review the summary and confirm filing. Web and Telegram offer Hindi, Awadhi, Bhojpuri, Braj, Bundeli, Kannauji and Urdu, with English also available. For a Telegram voice report, the resident checks what the bot understood before submitting.
+2. **Pramaan saves the complaint and issues a receipt.** Web and Telegram filings return a `PRM-…` reference. On a phone call, the agent reads an eight-digit tracking number and a separate eight-digit PIN. A resident who links their own mobile number to Telegram once can receive future eligible phone receipts in that chat automatically. The message contains the complaint number and status link. The caller keeps the PIN private.
+3. **The system routes and assigns it.** Service, location, jurisdiction and safety signals determine the desk and urgency. A recognised urban water issue can go to the urban drinking-water desk. An unclear location or responsibility goes to human review. The system assigns an eligible officer in the department according to current workload and sets an estimated completion date.
+4. **The officer investigates and posts updates.** Site visits and work in progress can be posted directly. A transfer, funding request or other task requiring district authorization goes to the district head with a reason. The district head reviews it and records a decision. An approved transfer changes ownership. An approved funding request records permission, without moving money.
+5. **The officer submits completion evidence.** The officer selects the individual report, describes the work and uploads a photo. The case moves to **Awaiting confirmation**. Related complaints can share one queue item, but each report retains its own evidence, updates and resident response.
+6. **The resident verifies the result.** A **Yes** to the completion question resolves that complaint. A **No** opens a dispute and asks what is still wrong. The district head sees an alert and the resident’s explanation. If the resident never answers the original question, five reminder attempts and a final response window can lead to **Not confirmed**. If the resident already disputed completion, silence on the request for details preserves the dispute.
+
+### Responsibilities by role
+
+| Role | Responsibility | Where to act |
+| --- | --- | --- |
+| Resident | Give an accurate description and public location, correct the summary and confirm filing. Keep the reference and any PIN. Choose how to receive updates, report new facts if urgency changes, and answer follow-ups for the specific complaint. A photo and automated-call consent are optional. | Helpline, web chat and resident inbox, or private Telegram chat |
+| Assigned officer | Inspect the original report, use Hindi or English translation when helpful, verify the site, record visits and progress, and attach photographic evidence when work is complete. Request a transfer, funds or another task when district authorization is needed. Review the response if the resident reports an incomplete repair. | **My queue**, **Awaiting approval**, **Alerts**, **Activity**, **Resolved** |
+| District head (district officer) | Monitor urgent, overdue, unassigned and disputed cases across departments. Review transfer, funding, task and priority requests, record the decision and its reason, and follow up with the responsible desk when the resident reports a missed visit or unfinished work. | **District queue**, **Approvals**, **Alerts**, **Activity**, **Resolved**, **Workload** |
+
+### What runs the workflow
+
+Next.js and Tailwind CSS serve the resident and staff interfaces. Node.js handles the intake, consent, complaint tools, authorization and notifications. Sarvam powers the phone and browser voice agent, Telegram transcription and eligible on-demand staff translations. LangGraph coordinates triage with local rules and an optional consent-gated model step. PostgreSQL (Neon in production) stores the complaint, assignment, requests, evidence, resident responses and pending phone receipts. The backend controls filing, approval and closure. The voice agent reports the receipt returned by the filing tool.
 
 ## Regional language checks
 
@@ -47,7 +78,7 @@ The queue sorts actionable cases by urgency, then filing time and reference. Mis
 
 The existing service estimates use calendar days from filing. Electricity takes 2, sanitation 4, water 5, ration and general review 7, roads 14 and Anganwadi 15. These are prototype estimates. For imported cases missing a date, the estimate starts on migration day.
 
-After the estimate passes, Pramaan asks about the visit and progress. Completion review can start earlier. Each unanswered question gets at most five scheduled prompts at least 24 hours apart. After a final 24-hour response window the next sweep sets **Not confirmed**. A dispute immediately raises an alert and prompts for the reason. A failed Telegram send does not count as a reminder.
+After the estimate passes, Pramaan asks about the visit and progress. Completion review can start earlier. Each unanswered question gets at most five scheduled prompts at least 24 hours apart. After a final 24-hour response window the next sweep marks an unanswered progress or completion question **Not confirmed**. A resident’s explicit dispute stays open even if they never provide more detail. A failed Telegram send does not count as a reminder.
 
 Telegram filings use the originating private chat. Voice callers can link their verified Telegram contact once for future receipts, or claim a single receipt using the website and PIN. Web filings and verified calls use the same browser’s local inbox, checked on page open, focus and every minute while visible. Clearing site storage removes that device link. In-app prompts are visible when the app opens and do not use operating-system push. Cases without a verified channel cannot receive messages. Older anonymous filings are never matched to chats by guessing.
 
@@ -81,7 +112,7 @@ Set the Sarvam Voice Agents variables and the two callback tokens and tracking P
 
 ## Connect the existing Sarvam agent
 
-Copy `.env.example` to `.env`. Set `SARVAM_API_KEY` (a Samvaad Voice Agents key), `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, and `SARVAM_AGENT_ID` from your workspace and restart the server. The agent needs a committed version. In the site, select **Try a call → Start Sarvam call** and allow microphone access. The browser SDK handles audio and transcripts. The Node server requests the short-lived session URL with the server-side key. The microphone requires HTTPS or a local loopback address. [Sarvam Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web).
+Copy `.env.example` to `.env`. Set `SARVAM_API_KEY` (a Samvaad Voice Agents key), `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, and `SARVAM_AGENT_ID` from your workspace and restart the server. The agent needs a committed version. On the site, select **Try a call → Start browser call** and allow microphone access. The browser SDK handles audio and transcripts. The Node server requests the short-lived session URL with the server-side key. The microphone requires HTTPS or a local loopback address. [Sarvam Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web).
 
 The call button offers a local simulation when Samvaad is unconfigured. If your deployment provides public iframe URLs, you can also set `SARVAM_VOICE_EMBED_URL` as a voice fallback and `SARVAM_CHAT_EMBED_URL` to expose the optional Sarvam text-agent panel. [Sarvam deployment instructions](https://docs.sarvam.ai/voice-agents/deploy/deploy-with-code).
 
@@ -114,9 +145,9 @@ Configure the outbound agent to use `preferred_language`, introduce itself as Pr
 
 A dial shares the five-attempt limit for the current unanswered question. With Telegram linked, calls normally use the second and fourth slots. A phone-only resident can receive one call per reminder interval. Busy or unanswered calls use one slot. An explicit rejection before Sarvam accepts the dial returns the slot. An uncertain network result reserves the slot to prevent double dialing. Only an explicit resolution answer closes a complaint.
 
-## Phone demo
+## Telephone helpline and browser demo
 
-Share `/#try-call` to open the configured browser call screen. The caller must explicitly start the call and grant microphone access.
+Dial **+91 79658 60687** to reach Pramaan over the telephone network. The [call screen](https://pramaan-helpline.vercel.app/#try-call) also displays the number and offers the browser call. Tapping the number opens a compatible dialler. Starting the browser call requires a separate action and microphone permission.
 
 The optional Vapi endpoint `POST /api/integrations/vapi/inbound` returns an immediate SIP transfer for an authenticated inbound assistant request. Leave it disabled until Sarvam approves the carrier IPs and the incoming number is assigned to Pramaan. Set `VAPI_PHONE_NUMBER_ID` to the Vapi number UUID, `VAPI_INBOUND_SECRET` to a dedicated random bearer secret of at least 32 characters, and `SARVAM_INBOUND_SIP_URI` to the approved destination in the form `sip:+<digits>@15.206.201.21:5060`. Check the destination against the current Sarvam connection before enabling. The handler rejects other hosts and ignores caller-supplied routing instructions.
 
@@ -128,7 +159,7 @@ For [PramaanBBot](https://t.me/PramaanBBot), set `TELEGRAM_BOT_USERNAME=PramaanB
 
 For a voice complaint, select **Track complaint** on the website and enter the tracking number and PIN. After Pramaan verifies both, choose **Get Telegram receipt**, open Telegram and tap **Start**. Pramaan sends the tracking number and status page to that private chat. The web verification and single-use link are valid for ten minutes. The recipient enters the PIN only on the status page. [Telegram bot links](https://core.telegram.org/bots/features#deep-linking)
 
-Choose Hindi or English to continue. Pramaan asks for the issue, locality, and approximate timing, then shows a draft for review. Selecting **Submit complaint** saves the report and returns its tracking reference. Use `/track PRM-DEMO` to see a sample status.
+Choose a language from the bot’s opening menu. Pramaan asks for the issue, locality and relevant details, then shows a draft for review. Selecting **Submit complaint** saves the report and returns its tracking reference. Use `/track PRM-DEMO` to see a sample status.
 
 To enable Telegram voice notes, set `SARVAM_STT_API_KEY` to a Sarvam API model key and restart the backend. Send a Hindi or English recording of up to 30 seconds and 4 MB. Pramaan sends the audio to Sarvam for transcription and uses the text in the current conversation. For a new voice report, review the transcript, proposed service and urgency. Indicate immediate danger, restrict access or re-record before confirming the interpretation. A spoken yes, locality or early submit cannot clear this checkpoint. After the interview, confirm a complaint with the **Submit complaint** button or a typed reply. [Sarvam Speech-to-Text](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api).
 

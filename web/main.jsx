@@ -411,6 +411,17 @@ function Conversation({ chatPage, openChat, channel = 'web', language, chooseLan
   </div>;
 }
 
+const helplineNumber = '+91 79658 60687';
+
+function HelplineLink({ language }) {
+  const tr = translator(language);
+  return <a className="helpline-link" href={'tel:' + helplineNumber.replaceAll(' ', '')}>
+    <Phone size={16} aria-hidden="true"/>
+    <span>{tr('Call Pramaan', 'प्रमाण हेल्पलाइन', 'پرمان ہیلپ لائن')}</span>
+    <bdi dir="ltr">{helplineNumber}</bdi>
+  </a>;
+}
+
 function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
   const tr=translator(language);
   const t=chatControls(language);
@@ -447,6 +458,10 @@ function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
       <button className="close-button" type="button" disabled={callActive} onClick={() => setClosing(true)} aria-label="Close"><X size={20} /></button>
       {!liveCall && <div className={`channel-icon ${call ? 'voice-icon' : 'message-icon'}`}>{call ? <Phone size={22} /> : <MessagesSquare size={22} />}</div>}
       <h2 id="channel-title" className={liveCall ? "text-center" : undefined}>{call ? t.call : agentChat ? tr('Chat with Pramaan','प्रमाण से बात करें','پرمان سے بات کریں') : tr('Message Pramaan','प्रमाण को संदेश भेजें','پرمان کو پیغام بھیجیں')}</h2>
+      {call && !callActive && <div className="phone-option">
+        <HelplineLink language={language}/>
+        <p>{tr('Dial from a keypad phone or smartphone. You can also use the browser option below.', 'कीपैड फ़ोन या स्मार्टफ़ोन से डायल करें। नीचे ब्राउज़र से भी बात कर सकते हैं।', 'کی پیڈ فون یا اسمارٹ فون سے ڈائل کریں۔ نیچے براؤزر سے بھی بات کر سکتے ہیں۔')}</p>
+      </div>}
       {!liveCall && <p>{call ? (embed ? 'Speak with the Sarvam agent in your browser.' : tr('Try a simulated call in your browser. You can speak or type during the demo.','ब्राउज़र में कॉल का उदाहरण आज़माएँ। आप बोल या लिख सकते हैं।','براؤزر میں کال کا نمونہ آزمائیں۔ آپ بول یا لکھ سکتے ہیں۔')) : agentChat ? 'Chat with the connected Sarvam agent.' : tr('Report an issue or check a complaint reference from your messaging app.','अपने मैसेजिंग ऐप से शिकायत दर्ज करें या उसकी स्थिति जानें।','اپنی ایپ سے شکایت درج کریں یا اس کا حال جانیں۔')}</p>}
       {liveCall && <SarvamCall language={language} config={config.voiceAgent} onActiveChange={setCallActive} />}
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
@@ -470,6 +485,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
           <ul>
             <li>{tr('Open Pramaan, tap Start and choose your language.','प्रमाण खोलें, Start दबाएँ और अपनी भाषा चुनें।','پرمان کھولیں، Start دبائیں اور زبان چنیں۔')}</li>
             <li>{tr('Use /report to file a complaint or /track to look up a reference.','शिकायत लिखने के लिए /report और स्थिति देखने के लिए /track भेजें।','شکایت کے لیے /report اور صورت حال کے لیے /track بھیجیں۔')}</li>
+            <li>{tr('For automatic phone receipts, send /connectphone and share your own calling number once.','फ़ोन की रसीदें अपने आप पाने के लिए /connectphone भेजें और अपना कॉल वाला नंबर एक बार साझा करें।','فون کی رسیدیں خود بخود پانے کے لیے /connectphone بھیجیں اور اپنا کال والا نمبر ایک بار شیئر کریں۔')}</li>
             {config.telegramVoiceNotes && <li>{tr('Choose हिंदी, English or اردو before recording a voice note of up to 30 seconds. Check what Pramaan heard and use /edit to correct it.','भाषा चुनकर 30 सेकंड तक का वॉइस नोट भेजें। सुनी हुई बात जाँचें और सुधार के लिए /edit भेजें।','زبان چن کر 30 سیکنڈ تک کا صوتی پیغام بھیجیں۔ تصحیح کے لیے /edit بھیجیں۔')}</li>}
           </ul>
         </div>}
@@ -544,11 +560,10 @@ export default function Pramaan() {
   }
   useEffect(() => {
     let current = true;
+    if (window.location.hash === '#try-call') setMode('call');
     fetch('/api/config').then(response => response.ok ? response.json() : {}).then(settings => {
       if (!current) return;
       setConfig(settings);
-      // A shared link can open the live call screen, never the microphone itself.
-      if (window.location.hash === '#try-call' && settings.voiceAgent) setMode('call');
     }).catch(() => {});
     return () => { current = false; };
   }, []);
@@ -591,6 +606,7 @@ export default function Pramaan() {
             </button>
             <h1 id="hero-title">{copy.title||'Report a'} <em>{copy.accent||'civic issue'}</em></h1>
             <p className="hero-description">{copy.intro||'Tell us what’s wrong in Kanpur Nagar, or check a complaint you’ve already filed.'}</p>
+            <HelplineLink language={language}/>
           </div>}
           <div className="hero-chat" id="track-complaint" ref={webChat}>
             <Conversation chatPage={chatPage} openChat={openChat} language={language||undefined} chooseLanguage={chooseLanguage} command={command} onTryCall={()=>setMode('call')} onMessaging={()=>setMode('messaging')} telegram={config.telegram} telegramReceipts={config.telegramReceipts}/>
