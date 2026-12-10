@@ -15,7 +15,7 @@
 .va-top strong,.va-top small {display:block}
 .va-top strong {font-size:16px;line-height:22px;font-weight:650}
 .va-top small,.va-caption {font-size:12px;line-height:16px;color:var(--stage-muted)}
-.va-top .sample-label {margin-left:auto;background:var(--stage-bg);color:var(--stage-accent)}
+.va-top .sample-label {margin-inline-start:auto;background:var(--stage-bg);color:var(--stage-accent)}
 .va-body {padding:24px 24px 10px;display:grid;gap:16px;font-size:14px;line-height:20px}
 .va-bubble-row {padding-left:8px;animation:va-float var(--float-dur) ease-in-out infinite}
 @keyframes va-float {50% {transform:translateY(calc(-1 * var(--float-distance)))}}

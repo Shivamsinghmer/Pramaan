@@ -2,10 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {translator} from './resident-copy.mjs';
-import { useTheme } from './theme-toggle';
-import { useMotionPaused } from './use-motion-paused';
-import { VoiceRing } from 'voice-ring';
-import { AudioLines, Phone, PhoneOff } from './icons';
+import { VoicePanel } from './voice-assistant';
 import { manageCallAudio } from './sarvam-audio.mjs';
 import { voiceGreeting } from '../shared/chat-languages.mjs';
 import { checkFiling, receiptGuard } from './voice-filing.mjs';
@@ -27,8 +24,6 @@ export default function SarvamCall({ config, onActiveChange, language }) {
     {connecting:'कनेक्ट हो रहा है…',connected:'कॉल जुड़ गई',listening:'सुन रहे हैं…',speaking:'प्रमाण बोल रहा है…',finishing:'कॉल पूरी हो रही है…'},
     {connecting:'رابطہ ہو رہا ہے…',connected:'کال مل گئی',listening:'سن رہے ہیں…',speaking:'پرمان بول رہا ہے…',finishing:'کال ختم ہو رہی ہے…'});
   const session = useRef(null);
-  const paused = useMotionPaused();
-  const theme = useTheme();
   const lastCall = useRef(null);
   const transcript = useRef(null);
   const [status, setStatus] = useState('idle');
@@ -171,22 +166,19 @@ export default function SarvamCall({ config, onActiveChange, language }) {
     }
   }
 
-  const ringState = ['listening', 'speaking', 'idle'].includes(status) ? status : 'processing';
-  return <div className="live-call">
-    <div className="voice-orbit" aria-hidden="true">
-      <VoiceRing size={136} state={ringState} theme={theme} paused={paused} />
-      <AudioLines size={32}/>
-    </div>
-    <p>{tr('Wait until you see “Listening…” before you answer.','प्रमाण के बोलने के बाद “सुन रहे हैं…” दिखने पर जवाब दें।','پرمان کی بات ختم ہونے پر ”سن رہے ہیں…“ دیکھ کر جواب دیں۔')}</p>
-    {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label="Call transcript">
+  const inCall = status !== 'idle';
+  const startLabel = tr('Start browser call','ब्राउज़र से कॉल करें','براؤزر سے کال کریں');
+  const endLabel = tr('End call','कॉल बंद करें','کال ختم کریں');
+  return <VoicePanel tr={tr} badge={inCall ? tr('In call','कॉल जारी','کال جاری') : tr('Browser','ब्राउज़र','براؤزر')}
+    live={status === 'speaking' || status === 'listening'} processing={status === 'connecting' || status === 'finishing'}
+    ending={inCall} greeting={!lines.length} caption={labels[status] || startLabel}
+    actionLabel={inCall ? endLabel : startLabel} onAction={inCall ? () => end(callEndedNotice) : start}>
+    {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label={tr('Call transcript','कॉल की बातचीत','کال کی گفتگو')}>
       {lines.map(({ role, content }, index) => <div key={index} className={`turn ${role === 'user' ? 'turn--user' : 'turn--assistant'}`}>
-        <div className="bubble"><strong>{role === 'user' ? 'You' : 'Pramaan'}</strong><div>{content}</div></div>
+        <div className="bubble"><strong>{role === 'user' ? tr('You','आप','آپ') : 'Pramaan'}</strong><div>{content}</div></div>
       </div>)}
     </div>}
-    <p role="status">{labels[status] || notice}</p>
+    {notice && <p role="status">{notice}</p>}
     {filing && <p role="status"><strong>{filing}</strong></p>}
-    {status === 'idle'
-      ? <button className="primary" onClick={start}><Phone size={16} /> {tr('Start browser call','ब्राउज़र से कॉल करें','براؤزر سے کال کریں')}</button>
-      : <button className="primary end-call" onClick={() => end(callEndedNotice)}><PhoneOff size={16} /> {tr('End call','कॉल बंद करें','کال بند کریں')}</button>}
-  </div>;
+  </VoicePanel>;
 }

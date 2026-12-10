@@ -15,6 +15,7 @@ import {
 } from './icons';
 import { Brand, Mark, Questions, HowItWorks, AgentThinking, StatusTracker, TelegramIcon } from './portal-ui';
 import SarvamCall from './sarvam-call';
+import { VoicePanel } from './voice-assistant';
 import Inbox, { remember, PriorityRequest } from './inbox';
 
 const englishServices = [
@@ -445,7 +446,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
   useEffect(() => {
     dialog.current.showModal();
   }, []);
-  return <dialog ref={dialog} className="mode-dialog" data-closing={closing || undefined}
+  return <dialog ref={dialog} className={call ? 'mode-dialog assistant-dialog' : 'mode-dialog'} data-closing={closing || undefined}
     onCancel={event => { event.preventDefault(); if (!callActive) setClosing(true); }}
     onClick={event => { if (!callActive && event.target === dialog.current) setClosing(true); }}
     onAnimationEnd={event => {
@@ -456,16 +457,17 @@ function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
     }} aria-labelledby="channel-title">
     <div className="dialog-content">
       <button className="close-button" type="button" disabled={callActive} onClick={() => setClosing(true)} aria-label="Close"><X size={20} /></button>
-      {!liveCall && <div className={`channel-icon ${call ? 'voice-icon' : 'message-icon'}`}>{call ? <Phone size={22} /> : <MessagesSquare size={22} />}</div>}
+      {!call && <div className="channel-icon message-icon"><MessagesSquare size={22} /></div>}
       <h2 id="channel-title" className={liveCall ? "text-center" : undefined}>{call ? t.call : agentChat ? tr('Chat with Pramaan','प्रमाण से बात करें','پرمان سے بات کریں') : tr('Message Pramaan','प्रमाण को संदेश भेजें','پرمان کو پیغام بھیجیں')}</h2>
-      {call && !callActive && <div className="phone-option">
-        <HelplineLink language={language}/>
-        <p>{tr('Dial from a keypad phone or smartphone. You can also use the browser option below.', 'कीपैड फ़ोन या स्मार्टफ़ोन से डायल करें। नीचे ब्राउज़र से भी बात कर सकते हैं।', 'کی پیڈ فون یا اسمارٹ فون سے ڈائل کریں۔ نیچے براؤزر سے بھی بات کر سکتے ہیں۔')}</p>
-      </div>}
-      {!liveCall && <p>{call ? (embed ? 'Speak with the Sarvam agent in your browser.' : tr('Try a simulated call in your browser. You can speak or type during the demo.','ब्राउज़र में कॉल का उदाहरण आज़माएँ। आप बोल या लिख सकते हैं।','براؤزر میں کال کا نمونہ آزمائیں۔ آپ بول یا لکھ سکتے ہیں۔')) : agentChat ? 'Chat with the connected Sarvam agent.' : tr('Report an issue or check a complaint reference from your messaging app.','अपने मैसेजिंग ऐप से शिकायत दर्ज करें या उसकी स्थिति जानें।','اپنی ایپ سے شکایت درج کریں یا اس کا حال جانیں۔')}</p>}
+      {!call && <p>{agentChat ? 'Chat with the connected Sarvam agent.' : tr('Report an issue or check a complaint reference from your messaging app.','अपने मैसेजिंग ऐप से शिकायत दर्ज करें या उसकी स्थिति जानें।','اپنی ایپ سے شکایت درج کریں یا اس کا حال جانیں۔')}</p>}
       {liveCall && <SarvamCall language={language} config={config.voiceAgent} onActiveChange={setCallActive} />}
       {embed && <iframe src={embed} title={call ? 'Sarvam voice agent' : 'Sarvam chat agent'} allow={call ? 'microphone; autoplay' : undefined} referrerPolicy="no-referrer" />}
-      {call && (liveCall || embed) && <div className="call-handoff">
+      {call && !embed && !liveCall && !active && <VoicePanel tr={tr} badge={tr('Demo','उदाहरण','نمونہ')}
+        caption={tr('Start simulation','उदाहरण शुरू करें','نمونہ شروع کریں')} actionLabel={tr('Start simulation','उदाहरण शुरू करें','نمونہ شروع کریں')}
+        onAction={() => { setPreviewLanguage(''); speakPreview(voiceGreeting,'hi'); setActive(true); }}/>}
+      {call && !callActive && <div className="phone-option"><HelplineLink language={language}/></div>}
+      {call && !callActive && (liveCall || embed) && <details className="call-handoff">
+        <summary>{tr('Continue in web chat','वेब चैट में जारी रखें','ویب چیٹ میں جاری رکھیں')}</summary>
         <p>{config.telegramReceipts
           ? tr('Verify your tracking number and PIN in web chat to add a callback number or get a Telegram receipt.','फ़ोन नंबर जोड़ने या टेलीग्राम पर रसीद पाने के लिए चैट में शिकायत नंबर और पिन की पुष्टि करें।','فون نمبر شامل کرنے یا ٹیلیگرام رسید کے لیے چیٹ میں نمبر اور پن کی تصدیق کریں۔')
           : tr('Use web chat to register a complaint or check its status.','चैट में शिकायत दर्ज करें या स्थिति देखें।','چیٹ میں شکایت درج کریں یا حال دیکھیں۔')}</p>
@@ -473,12 +475,7 @@ function ModeDialog({ mode, dismiss, config, onWebTask, language }) {
           <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[0])}><ClipboardList size={15} /> {t.report}</button>
           <button className="secondary" disabled={callActive} onClick={() => onWebTask(shortcuts[1])}><MapPin size={15} /> {t.track}</button>
         </div>
-      </div>}
-      {call && !embed && !liveCall && !active && <button className="primary" onClick={() => {
-        setPreviewLanguage('');
-        speakPreview(voiceGreeting,'hi');
-        setActive(true);
-      }}><Phone size={16} /> {tr('Start simulation','उदाहरण शुरू करें','نمونہ شروع کریں')}</button>}
+      </details>}
       {!call && !agentChat && <div className="messaging-links">
         {config.telegram && <div className="telegram-guide">
           <h3>{tr('In Telegram','टेलीग्राम पर','ٹیلیگرام پر')}</h3>
