@@ -1,5 +1,7 @@
 # Pramaan
 
+Built for the **InMobi AI Kaushal Hackathon** by **BRX Devs** — [Shivam Singh Mer](https://github.com/Shivamsinghmer) and [Anshika Sengar](https://github.com/sengaranshika94-wq).
+
 Pramaan helps Kanpur Nagar residents report a civic problem, follow its progress and confirm whether the repair worked. It is a hackathon prototype with its own officer and district-head workspaces. Filing creates a record in Pramaan. It does not submit a report to an official government portal.
 
 **[Watch the Hinglish demo · 4 min 35 sec](https://pramaan-helpline.vercel.app/demo/pramaan-demo.mp4)**
