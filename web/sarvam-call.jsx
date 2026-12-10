@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {translator} from './resident-copy.mjs';
 import { VoicePanel } from './voice-assistant';
 import { manageCallAudio } from './sarvam-audio.mjs';
+import { appendCallLine } from './call-transcript.mjs';
 import { voiceGreeting } from '../shared/chat-languages.mjs';
 import { checkFiling, receiptGuard } from './voice-filing.mjs';
 
@@ -48,7 +49,7 @@ export default function SarvamCall({ config, onActiveChange, language }) {
       setNotice('Voice calls need a microphone and a secure browser connection.');
       return;
     }
-    const call = {};
+    const call = { callerSpoke: false };
     lastCall.current = null;
     session.current = call;
     setLines([]);
@@ -60,7 +61,12 @@ export default function SarvamCall({ config, onActiveChange, language }) {
     try {
       const { ConversationAgent, BrowserAudioInterface, InteractionType } = await import('sarvam-conv-ai-sdk/browser');
       if (session.current !== call) return;
-      const audio = manageCallAudio(new BrowserAudioInterface());
+      const opening = config.initial_bot_message || voiceGreeting;
+      const audio = manageCallAudio(new BrowserAudioInterface(), () => {
+        if (session.current === call && !call.callerSpoke) {
+          setLines(items => appendCallLine(items, { role: 'bot', content: opening, source: 'audio' }));
+        }
+      });
       const guard = receiptGuard(async () => {
         setFiling('शिकायत जाँच रहे हैं… Checking the saved complaint…');
         const saved = await checkFiling(call.agent.getInteractionId());
@@ -96,7 +102,7 @@ export default function SarvamCall({ config, onActiveChange, language }) {
         config: {
           ...config,
           interaction_type: InteractionType.CALL,
-          initial_bot_message: voiceGreeting,
+          initial_bot_message: opening,
           user_identifier_type: 'custom',
           user_identifier: crypto.randomUUID(),
           input_sample_rate: 16000,
@@ -111,14 +117,20 @@ export default function SarvamCall({ config, onActiveChange, language }) {
           if (state === 'error') finish(interruptedNotice);
           else if (state in statusLabels) setStatus(state);
         },
-        transcriptCallback: async ({ role, content }) => {
-          if (session.current !== call || !content) return;
-          if (role === 'user') guard.callerTurn();
-          else if (!(await guard.allow(content))) return;
-          if (session.current === call) setLines(items => [...items, { role, content }]);
+        textCallback: ({ text }) => {
+          if (!call.callerSpoke) return showLine('bot', text, 'text');
         },
+        transcriptCallback: ({ role, content }) => showLine(role, content, 'transcript'),
         endCallback: () => finish(callEndedNotice),
       });
+      async function showLine(role, content, source) {
+        if (session.current !== call || !content?.trim()) return;
+        if (role === 'user') {
+          call.callerSpoke = true;
+          guard.callerTurn();
+        } else if (!(await guard.allow(content))) return;
+        if (session.current === call) setLines(items => appendCallLine(items, { role, content, source }));
+      }
       async function finish(message) {
         if (session.current !== call || call.finishing) return;
         call.finishing = true;
@@ -171,7 +183,7 @@ export default function SarvamCall({ config, onActiveChange, language }) {
   const endLabel = tr('End call','कॉल बंद करें','کال ختم کریں');
   return <VoicePanel tr={tr} badge={inCall ? tr('In call','कॉल जारी','کال جاری') : tr('Browser','ब्राउज़र','براؤزر')}
     live={status === 'speaking' || status === 'listening'} processing={status === 'connecting' || status === 'finishing'}
-    ending={inCall} greeting={!lines.length} caption={labels[status] || startLabel}
+    ending={inCall} caption={labels[status] || startLabel}
     actionLabel={inCall ? endLabel : startLabel} onAction={inCall ? () => end(callEndedNotice) : start}>
     {lines.length > 0 && <div className="transcript" ref={transcript} role="log" aria-label={tr('Call transcript','कॉल की बातचीत','کال کی گفتگو')}>
       {lines.map(({ role, content }, index) => <div key={index} className={`turn ${role === 'user' ? 'turn--user' : 'turn--assistant'}`}>

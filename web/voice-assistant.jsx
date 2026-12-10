@@ -58,13 +58,14 @@ export default function VoiceAssistantCard({tr = en=>en}) {
 
   return <VoicePanel tr={tr} badge={tr('Demo','उदाहरण','نمونہ')} live={live} processing={phase === 'thinking'}
     caption={captions[phase]} actionLabel={live ? tr('Finish voice demo','उदाहरण रोकें','نمونہ روکیں') : captions.idle} onAction={toggle}>
+    {run > 0 && <div className="va-bubble-row"><p className="va-bubble"><span>{tr('Which language would you prefer?','आप किस भाषा में बात करना चाहेंगे?','آپ کس زبان میں بات کرنا چاہیں گے؟')}</span></p></div>}
     <p key={run} className="va-transcript" aria-hidden="true">{run > 0 && words.map((word,i) =>
       <span key={i}><span className={i < count ? 'is-in' : ''}>{word}</span>{' '}</span>)}</p>
     <span className="sr-only" role="status">{count === words.length ? words.join(' ') : ''}</span>
   </VoicePanel>;
 }
 
-export function VoicePanel({tr, badge, live = false, processing = false, ending = false, greeting = true, caption, actionLabel, onAction, children}) {
+export function VoicePanel({tr, badge, live = false, processing = false, ending = false, caption, actionLabel, onAction, children}) {
   const paused = useMotionPaused();
   const theme = useTheme();
   const card = useRef(null);
@@ -84,7 +85,6 @@ export function VoicePanel({tr, badge, live = false, processing = false, ending 
           <span className="sample-label">{badge}</span>
         </div>
         <div className="va-body">
-          {greeting && <div className="va-bubble-row"><p className="va-bubble"><span>{tr('Which language would you prefer?','आप किस भाषा में बात करना चाहेंगे?','آپ کس زبان میں بات کرنا چاہیں گے؟')}</span></p></div>}
           {children}
         </div>
         <div className="va-bottom">

@@ -10,7 +10,7 @@ function hasSpeech(pcm, threshold = 0.01) {
   return energy > pcm.byteLength / 2 * (32768 * threshold) ** 2;
 }
 
-export function manageCallAudio(audio) {
+export function manageCallAudio(audio, onFirstSpeech) {
   let playbackEndsAt = 0;
   let callerUntil = 0;
   let receiving = true;
@@ -31,8 +31,13 @@ export function manageCallAudio(audio) {
     async output(pcm, rate = 16_000) {
       const durationMs = pcm.byteLength / 2 / rate * 1000;
       const scheduledEnd = Math.max(Date.now(), playbackEndsAt) + durationMs;
-      if (hasSpeech(pcm)) playbackEndsAt = scheduledEnd;
+      const speaking = hasSpeech(pcm);
+      if (speaking) playbackEndsAt = scheduledEnd;
       await audio.output(pcm, rate);
+      if (speaking && onFirstSpeech) {
+        onFirstSpeech();
+        onFirstSpeech = undefined;
+      }
     },
     interrupt() {
       playbackEndsAt = 0;
