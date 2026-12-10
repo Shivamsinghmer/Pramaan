@@ -7,7 +7,7 @@ Pramaan helps Kanpur Nagar residents report a civic problem, follow its progress
 | Entry point | What you can do |
 | --- | --- |
 | [Resident website](https://pramaan-helpline.vercel.app) | Type a report, dictate into the composer where supported, attach a photo, or track an existing complaint. The conversation continues on the chat page. |
-| [Try a call](https://pramaan-helpline.vercel.app/#try-call) | Dial the telephone number shown or start a separate microphone conversation in your browser. The browser asks for microphone permission when you start it. |
+| [Talk to assistant](https://pramaan-helpline.vercel.app/#try-call) | Dial the telephone number shown or start a separate microphone conversation in your browser. The browser asks for microphone permission when you start it. |
 | [Telegram · @PramaanBBot](https://t.me/PramaanBBot) | File by text or voice note, track a case, receive receipts and reply to follow-ups in a private chat. |
 | [Staff sign-in](https://pramaan-helpline.vercel.app/staff) | Officers open their assigned queue. District heads open the district queue, approvals, alerts and workload. Choose **Demo cases** to practise with sample records. |
 | [Evaluation results](https://pramaan-helpline.vercel.app/evals) | Inspect results by scenario, language variety and test mode. |
@@ -112,7 +112,7 @@ Set the Sarvam Voice Agents variables and the two callback tokens and tracking P
 
 ## Connect the existing Sarvam agent
 
-Copy `.env.example` to `.env`. Set `SARVAM_API_KEY` (a Samvaad Voice Agents key), `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, and `SARVAM_AGENT_ID` from your workspace and restart the server. The agent needs a committed version. On the site, select **Try a call → Start browser call** and allow microphone access. The browser SDK handles audio and transcripts. The Node server requests the short-lived session URL with the server-side key. The microphone requires HTTPS or a local loopback address. [Sarvam Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web).
+Copy `.env.example` to `.env`. Set `SARVAM_API_KEY` (a Samvaad Voice Agents key), `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`, and `SARVAM_AGENT_ID` from your workspace and restart the server. The agent needs a committed version. On the site, select **Talk to assistant → Start browser call** and allow microphone access. The browser SDK handles audio and transcripts. The Node server requests the short-lived session URL with the server-side key. The microphone requires HTTPS or a local loopback address. [Sarvam Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web).
 
 The call button offers a local simulation when Samvaad is unconfigured. If your deployment provides public iframe URLs, you can also set `SARVAM_VOICE_EMBED_URL` as a voice fallback and `SARVAM_CHAT_EMBED_URL` to expose the optional Sarvam text-agent panel. [Sarvam deployment instructions](https://docs.sarvam.ai/voice-agents/deploy/deploy-with-code).
 

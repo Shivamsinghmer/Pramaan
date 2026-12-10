@@ -23,17 +23,17 @@ const controls={
     report:'Register a complaint',track:'Track a complaint',help:'What can I report?',newChat:'New chat',
     prompt:'Describe your issue or ask for an update…',attach:'Attach photo',replace:'Replace photo',remove:'Remove',
     scan:'Checking photo quality and visible text…',scanned:'Photo scanned and attached',limit:'One JPEG, PNG or WebP up to 2 MB. Avoid faces and private details.',
-    submit:'Submit complaint',edit:'Edit complaint',cancel:'Cancel',send:'Send message',call:'Try a call',mic:'Hold to speak',listening:'Listening… Release to stop',finishing:'Finishing…',micUnavailable:'Voice input is unavailable here. You can type instead.',micError:'Check microphone access and try again, or type your message.'},
+    submit:'Submit complaint',edit:'Edit complaint',cancel:'Cancel',send:'Send message',call:'Talk to assistant',mic:'Hold to speak',listening:'Listening… Release to stop',finishing:'Finishing…',micUnavailable:'Voice input is unavailable here. You can type instead.',micError:'Check microphone access and try again, or type your message.'},
   hi:{title:'शिकायत पर बातचीत',welcome:'मैं कैसे मदद करूँ?',reply:'अपना जवाब लिखें…',thinking:'प्रमाण जवाब दे रहा है…',
     report:'शिकायत दर्ज करें',track:'शिकायत की स्थिति',help:'क्या बता सकते हैं?',newChat:'नई बातचीत',
     prompt:'अपनी समस्या बताइए या शिकायत की स्थिति पूछिए…',attach:'फ़ोटो जोड़ें',replace:'फ़ोटो बदलें',remove:'हटाएँ',
     scan:'फ़ोटो और उसमें लिखे शब्दों की जाँच हो रही है…',scanned:'जाँची हुई फ़ोटो जुड़ गई',limit:'एक JPEG, PNG या WebP फ़ोटो, 2 MB तक। चेहरे या निजी जानकारी न दिखाएँ।',
-    submit:'शिकायत दर्ज करें',edit:'सुधारें',cancel:'रद्द करें',send:'संदेश भेजें',call:'कॉल करें',mic:'दबाकर बोलें',listening:'सुन रहे हैं… रोकने के लिए छोड़ें',finishing:'लिख रहे हैं…',micUnavailable:'यहाँ बोलकर लिखने की सुविधा नहीं है। टाइप करें।',micError:'माइक की अनुमति जाँचें और दोबारा बोलें या टाइप करें।'},
+    submit:'शिकायत दर्ज करें',edit:'सुधारें',cancel:'रद्द करें',send:'संदेश भेजें',call:'सहायक से बात करें',mic:'दबाकर बोलें',listening:'सुन रहे हैं… रोकने के लिए छोड़ें',finishing:'लिख रहे हैं…',micUnavailable:'यहाँ बोलकर लिखने की सुविधा नहीं है। टाइप करें।',micError:'माइक की अनुमति जाँचें और दोबारा बोलें या टाइप करें।'},
   ur:{title:'شکایت پر گفتگو',welcome:'میں کیسے مدد کروں؟',reply:'اپنا جواب لکھیں…',thinking:'پرمان جواب دے رہا ہے…',
     report:'شکایت درج کریں',track:'شکایت کی صورت حال',help:'کیا بتا سکتے ہیں؟',newChat:'نئی گفتگو',
     prompt:'مسئلہ بتائیں یا شکایت کی صورت حال پوچھیں…',attach:'تصویر لگائیں',replace:'تصویر بدلیں',remove:'ہٹائیں',
     scan:'تصویر کی جانچ ہو رہی ہے…',scanned:'تصویر کی جانچ مکمل ہوئی',limit:'ایک JPEG، PNG یا WebP تصویر، 2 MB تک۔ چہرے اور ذاتی معلومات نہ دکھائیں۔',
-    submit:'شکایت درج کریں',edit:'ترمیم کریں',cancel:'منسوخ کریں',send:'پیغام بھیجیں',call:'کال کریں',mic:'دبا کر بولیں',listening:'سن رہے ہیں… روکنے کے لیے چھوڑیں',finishing:'لکھ رہے ہیں…',micUnavailable:'یہاں آواز کی سہولت دستیاب نہیں۔ ٹائپ کریں۔',micError:'مائیک کی اجازت چیک کریں اور دوبارہ کوشش کریں۔'},
+    submit:'شکایت درج کریں',edit:'ترمیم کریں',cancel:'منسوخ کریں',send:'پیغام بھیجیں',call:'معاون سے بات کریں',mic:'دبا کر بولیں',listening:'سن رہے ہیں… روکنے کے لیے چھوڑیں',finishing:'لکھ رہے ہیں…',micUnavailable:'یہاں آواز کی سہولت دستیاب نہیں۔ ٹائپ کریں۔',micError:'مائیک کی اجازت چیک کریں اور دوبارہ کوشش کریں۔'},
 };
 export const chatControls=code=>controls[uiLanguage(code)];
 
