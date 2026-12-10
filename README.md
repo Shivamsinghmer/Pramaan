@@ -2,7 +2,17 @@
 
 Pramaan helps Kanpur Nagar residents report a civic problem, follow its progress and confirm whether the repair worked. It is a hackathon prototype with its own officer and district-head workspaces. Filing creates a record in Pramaan. It does not submit a report to an official government portal.
 
-**Call the Pramaan helpline at [+91 79658 60687](tel:+917965860687)** from a keypad phone or smartphone. Choose your language, then say whether you want to register a complaint or check an existing one.
+**[Watch the Hinglish demo · 4 min 35 sec](https://pramaan-helpline.vercel.app/demo/pramaan-demo.mp4)**
+
+Follow a drinking-water complaint from a resident’s phone call through officer assignment and district approval to the resident confirming whether the water is back.
+
+| Try Pramaan | Link or number |
+| --- | --- |
+| Deployed website | [pramaan-helpline.vercel.app](https://pramaan-helpline.vercel.app/) |
+| Telegram bot | [@PramaanBBot](https://t.me/PramaanBBot) |
+| Phone helpline | **[+91 79658 60687](tel:+917965860687)** |
+
+Call from a keypad phone or smartphone. Choose your language, then say whether you want to register a complaint or check an existing one.
 
 | Entry point | What you can do |
 | --- | --- |
